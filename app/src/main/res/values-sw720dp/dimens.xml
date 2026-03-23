@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="nav_rail_width">80dp</dimen>
+    <dimen name="card_corner_radius">20dp</dimen>
+    <dimen name="input_min_height">60dp</dimen>
+    <dimen name="button_min_height">56dp</dimen>
+    <dimen name="scan_field_text_size">22sp</dimen>
+    <dimen name="product_name_text_size">28sp</dimen>
+    <dimen name="price_text_size">36sp</dimen>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_receive"
+        android:icon="@drawable/ic_nav_receive"
+        android:title="Приёмка" />
+    <item
+        android:id="@+id/nav_move"
+        android:icon="@drawable/ic_nav_move"
+        android:title="Перемещение" />
+    <item
+        android:id="@+id/nav_writeoff"
+        android:icon="@drawable/ic_nav_writeoff"
+        android:title="Списание" />
+    <item
+        android:id="@+id/nav_stockin"
+        android:icon="@drawable/ic_nav_stockin"
+        android:title="Оприход" />
+    <item
+        android:id="@+id/nav_price"
+        android:icon="@drawable/ic_nav_price"
+        android:title="Цены" />
+</menu>

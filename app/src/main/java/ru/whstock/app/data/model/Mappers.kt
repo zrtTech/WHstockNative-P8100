@@ -1,0 +1,183 @@
+package ru.whstock.app.data.model
+
+import ru.whstock.app.core.common.JsonCodec
+import ru.whstock.app.core.common.WarehouseNames
+import ru.whstock.app.data.api.CharacteristicDto
+import ru.whstock.app.data.api.ProductDto
+import ru.whstock.app.data.api.StockRowDto
+import ru.whstock.app.data.db.DocumentEntity
+import ru.whstock.app.data.db.DocumentItemEntity
+import ru.whstock.app.data.db.DocumentWithItems
+import ru.whstock.app.data.db.ProductCacheEntity
+import ru.whstock.app.domain.model.DocumentItem
+import ru.whstock.app.domain.model.DocumentStatus
+import ru.whstock.app.domain.model.DocumentType
+import ru.whstock.app.domain.model.Product
+import ru.whstock.app.domain.model.ProductCharacteristic
+import ru.whstock.app.domain.model.ReceiveCut
+import ru.whstock.app.domain.model.StockRow
+import ru.whstock.app.domain.model.SyncState
+import ru.whstock.app.domain.model.WarehouseDocument
+
+fun StockRowDto.toDomain(): StockRow = StockRow(
+    warehouse = WarehouseNames.normalizeName(warehouse ?: wh.orEmpty()),
+    cell = cell ?: shelf.orEmpty(),
+    meters = meters ?: m ?: qty ?: 0.0
+)
+
+fun CharacteristicDto.toDomain(): ProductCharacteristic = ProductCharacteristic(
+    uid = uid.orEmpty(),
+    name = name.orEmpty(),
+    priceRub = priceRub ?: 0.0,
+    stockRows = stockRows.orEmpty().map { it.toDomain() }
+)
+
+fun ProductDto.toDomain(): Product {
+    val resolvedRows = when {
+        !stockRows.isNullOrEmpty() -> stockRows
+        !stocks.isNullOrEmpty() -> stocks
+        else -> emptyList()
+    }
+    val resolvedImages = images ?: photos ?: gallery ?: emptyList()
+    return Product(
+        uid = uid ?: id.orEmpty(),
+        articul = articul ?: article.orEmpty(),
+        name = name.orEmpty(),
+        namePrint = namePrint ?: printName.orEmpty(),
+        fullName = fullName ?: fullname.orEmpty(),
+        priceRub = priceRub ?: price ?: 0.0,
+        width = width.orEmpty(),
+        composition = composition.orEmpty(),
+        brand = brand.orEmpty(),
+        density = density ?: dens.orEmpty(),
+        qty = qty ?: 0.0,
+        ean13 = ean13.orEmpty(),
+        images = resolvedImages,
+        stockRows = resolvedRows.map { it.toDomain() },
+        characteristics = characteristics.orEmpty().map { it.toDomain() }
+    )
+}
+
+fun Product.toCacheEntity(cacheKey: String): ProductCacheEntity = ProductCacheEntity(
+    cacheKey = cacheKey,
+    uid = uid,
+    articul = articul,
+    name = name,
+    namePrint = namePrint,
+    fullName = fullName,
+    priceRub = priceRub,
+    width = width,
+    composition = composition,
+    brand = brand,
+    density = density,
+    qty = qty,
+    ean13 = ean13,
+    imagesJson = JsonCodec.toJson(images),
+    stockRowsJson = JsonCodec.toJson(stockRows),
+    characteristicsJson = JsonCodec.toJson(characteristics),
+    cachedAt = System.currentTimeMillis()
+)
+
+fun ProductCacheEntity.toDomain(): Product = Product(
+    uid = uid,
+    articul = articul,
+    name = name,
+    namePrint = namePrint,
+    fullName = fullName,
+    priceRub = priceRub,
+    width = width,
+    composition = composition,
+    brand = brand,
+    density = density,
+    qty = qty,
+    ean13 = ean13,
+    images = JsonCodec.fromJson<List<String>>(imagesJson).orEmpty(),
+    stockRows = JsonCodec.fromJson<List<StockRow>>(stockRowsJson).orEmpty().map {
+        it.copy(warehouse = WarehouseNames.normalizeName(it.warehouse))
+    },
+    characteristics = JsonCodec.fromJson<List<ProductCharacteristic>>(characteristicsJson).orEmpty().map { characteristic ->
+        characteristic.copy(
+            stockRows = characteristic.stockRows.map { row ->
+                row.copy(warehouse = WarehouseNames.normalizeName(row.warehouse))
+            }
+        )
+    }
+)
+
+fun DocumentWithItems.toDomain(): WarehouseDocument = WarehouseDocument(
+    id = document.id,
+    type = DocumentType.fromName(document.type),
+    name = document.name,
+    status = DocumentStatus.valueOf(document.status),
+    createdAt = document.createdAt,
+    closedAt = document.closedAt,
+    docWarehouse = document.docWarehouse,
+    syncState = SyncState.valueOf(document.syncStatus),
+    sentAt = document.sentAt,
+    items = items.sortedByDescending { it.ts }.map { it.toDomain() }
+)
+
+fun DocumentItemEntity.toDomain(): DocumentItem = DocumentItem(
+    id = id,
+    art = art,
+    uid = uid,
+    charUid = charUid,
+    charName = charName,
+    timestamp = ts,
+    namePrint = namePrint,
+    fullName = fullName,
+    width = width,
+    density = density,
+    brand = brand,
+    composition = composition,
+    images = JsonCodec.fromJson<List<String>>(imagesJson).orEmpty(),
+    cuts = JsonCodec.fromJson<List<ReceiveCut>>(cutsJson).orEmpty(),
+    fromWarehouse = fromWarehouse,
+    fromCell = fromCell,
+    toWarehouse = toWarehouse,
+    toCell = toCell,
+    warehouse = warehouse,
+    cell = cell,
+    meters = meters,
+    newPrice = newPrice,
+    oldPrice = oldPrice
+)
+
+fun WarehouseDocument.toEntity(): DocumentEntity = DocumentEntity(
+    id = id,
+    type = type.name,
+    name = name,
+    status = status.name,
+    createdAt = createdAt,
+    closedAt = closedAt,
+    docWarehouse = docWarehouse,
+    syncStatus = syncState.name,
+    sentAt = sentAt
+)
+
+fun DocumentItem.toEntity(documentId: String): DocumentItemEntity = DocumentItemEntity(
+    id = id,
+    documentId = documentId,
+    art = art,
+    uid = uid,
+    charUid = charUid,
+    charName = charName,
+    ts = timestamp,
+    namePrint = namePrint,
+    fullName = fullName,
+    width = width,
+    density = density,
+    brand = brand,
+    composition = composition,
+    imagesJson = JsonCodec.toJson(images),
+    cutsJson = JsonCodec.toJson(cuts),
+    fromWarehouse = fromWarehouse,
+    fromCell = fromCell,
+    toWarehouse = toWarehouse,
+    toCell = toCell,
+    warehouse = warehouse,
+    cell = cell,
+    meters = meters,
+    newPrice = newPrice,
+    oldPrice = oldPrice
+)

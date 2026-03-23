@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Иконка кольца сканера для киоска -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Внешнее кольцо -->
+    <path
+        android:name="outer_ring"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M24,4 A20,20 0 1,1 23.999,4Z"
+        android:strokeColor="#5757E1FF"
+        android:strokeWidth="2"
+        android:strokeAlpha="0.5" />
+
+    <!-- Внутреннее кольцо (подсвечивается) -->
+    <path
+        android:name="inner_ring"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M24,12 A12,12 0 1,1 23.999,12Z"
+        android:strokeColor="#8857E1FF"
+        android:strokeWidth="2.5" />
+
+    <!-- Линия сканера (горизонтальная) -->
+    <path
+        android:name="scan_line"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M10,24 L38,24"
+        android:strokeColor="#CC57E1FF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round" />
+
+    <!-- Уголки рамки -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M10,10 L10,16 M10,10 L16,10"
+        android:strokeColor="#AA57E1FF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M38,10 L38,16 M38,10 L32,10"
+        android:strokeColor="#AA57E1FF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M10,38 L10,32 M10,38 L16,38"
+        android:strokeColor="#AA57E1FF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M38,38 L38,32 M38,38 L32,38"
+        android:strokeColor="#AA57E1FF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

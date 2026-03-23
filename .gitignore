@@ -1,0 +1,19 @@
+# Скомпилированный код (генерируется автоматически — не нужен в git)
+/build/
+/app/build/
+/.gradle/
+/app/.gradle/
+.gradle-home/
+
+# Секреты и локальные настройки (НИКОГДА не коммитить)
+local.properties
+*.keystore
+*.jks
+
+# Мусор операционных систем
+.DS_Store
+Thumbs.db
+
+# Кэш IDE
+.idea/
+*.iml

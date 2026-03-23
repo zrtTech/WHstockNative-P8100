@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface_alt"
+    android:orientation="horizontal">
+
+    <!-- Левая колонка: Rail + кнопки настроек/выхода -->
+    <LinearLayout
+        android:id="@+id/nav_rail_column"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:background="@color/surface"
+        android:elevation="4dp"
+        android:orientation="vertical">
+
+        <!-- Navigation Rail — заменяет BottomNavigation на планшетах в ландшафте -->
+        <com.google.android.material.navigationrail.NavigationRailView
+            android:id="@+id/navigation_rail"
+            android:layout_width="wrap_content"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@color/surface"
+            app:headerLayout="@layout/nav_rail_header"
+            app:itemIconTint="@color/bottom_nav_tint"
+            app:itemTextColor="@color/bottom_nav_tint"
+            app:labelVisibilityMode="labeled"
+            app:menu="@menu/menu_bottom_nav" />
+
+        <!-- Разделитель -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/divider" />
+
+        <!-- Кнопка Настройки -->
+        <ImageButton
+            android:id="@+id/nav_rail_settings_button"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:background="?attr/selectableItemBackground"
+            android:contentDescription="Настройки"
+            android:src="@drawable/ic_settings"
+            android:tint="@color/text_secondary" />
+
+        <!-- Кнопка Выход (Киоск) -->
+        <ImageButton
+            android:id="@+id/nav_rail_logout_button"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="8dp"
+            android:background="?attr/selectableItemBackground"
+            android:contentDescription="Выйти из системы"
+            android:src="@drawable/ic_logout"
+            android:tint="@color/danger" />
+
+    </LinearLayout>
+
+    <!-- Контент фрагментов -->
+    <FrameLayout
+        android:id="@+id/fragment_container"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+
+</LinearLayout>

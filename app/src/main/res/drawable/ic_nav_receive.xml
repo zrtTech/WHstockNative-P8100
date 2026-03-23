@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Приёмка: посылка с стрелкой вниз -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Коробка -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3,9L3,19A2,2 0 0,0 5,21L19,21A2,2 0 0,0 21,19L21,9"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Крышка коробки -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M23,9L1,9L1,6C1,5.45 1.45,5 2,5L22,5C22.55,5 23,5.45 23,6L23,9Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Стрелка вниз (приёмка) -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M12,12L12,17M9,14.5L12,17L15,14.5"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

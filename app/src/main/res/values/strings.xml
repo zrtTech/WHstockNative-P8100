@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WHstock Native</string>
+    <string name="kiosk_title">Складской терминал</string>
+    <string name="kiosk_subtitle">Сканируйте товар или откройте поиск</string>
+    <string name="scan_hint">Ожидание сканирования</string>
+    <string name="manual_search">Поиск товара</string>
+    <string name="manager_login">Вход персонала</string>
+    <string name="logout">Выход</string>
+    <string name="save">Сохранить</string>
+    <string name="cancel">Отмена</string>
+    <string name="close">Закрыть</string>
+    <string name="sync_1c">Отправить в 1С</string>
+    <string name="settings">Настройки</string>
+</resources>
