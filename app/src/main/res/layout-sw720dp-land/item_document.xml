@@ -12,12 +12,27 @@
     android:paddingTop="10dp"
     android:paddingBottom="10dp">
 
+    <!-- Тип документа — цветная метка (Приёмка / Перемещение / …) -->
+    <TextView
+        android:id="@+id/type_label"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="0.18"
+        android:ellipsize="end"
+        android:letterSpacing="0.06"
+        android:maxLines="1"
+        android:textAllCaps="true"
+        android:textColor="@color/text_secondary"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
     <!-- Название документа -->
     <TextView
         android:id="@+id/title"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_weight="0.40"
+        android:layout_marginStart="8dp"
+        android:layout_weight="0.32"
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/text_primary"
@@ -36,6 +51,18 @@
         android:textColor="@color/text_secondary"
         android:textSize="13sp" />
 
+    <TextView
+        android:id="@+id/meta"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_weight="0.22"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <!-- Статус -->
     <TextView
         android:id="@+id/status"
@@ -46,6 +73,16 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:textSize="13sp" />
+
+    <!-- Счётчик строк -->
+    <TextView
+        android:id="@+id/items_count"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:textColor="@color/text_secondary"
+        android:textSize="11sp"
+        android:textStyle="bold" />
 
     <!-- Синхронизация -->
     <TextView

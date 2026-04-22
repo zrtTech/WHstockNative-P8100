@@ -16,6 +16,13 @@ class LogRepository(private val logDao: LogDao) {
         )
     }
 
+    suspend fun logError(message: String) = log("ERROR $message")
+
+    suspend fun logWarn(message: String) = log("WARN $message")
+
+    /** Structured document / navigation flow (filter in Settings → Логи by docId). */
+    suspend fun logFlow(message: String) = log("FLOW $message")
+
     suspend fun clear() {
         logDao.clear()
     }

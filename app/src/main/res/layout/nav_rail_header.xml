@@ -14,12 +14,32 @@
         android:src="@drawable/ic_kiosk_logo" />
 
     <TextView
+        android:id="@+id/nav_rail_brand"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:text="WHstock"
         android:textColor="@color/primary"
         android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <!-- Иконка активного раздела — меняется в updateRailHeader() -->
+    <ImageView
+        android:id="@+id/nav_rail_section_icon"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_marginTop="10dp"
+        android:src="@drawable/ic_nav_receive"
+        android:contentDescription="" />
+
+    <TextView
+        android:id="@+id/nav_rail_section_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:text="Приёмка"
+        android:textColor="@color/text_primary"
+        android:textSize="11sp"
         android:textStyle="bold" />
 
 </LinearLayout>

@@ -26,4 +26,28 @@ object ZplDefaults {
         ^FD{{EAN13}}^FS
         ^XZ
     """.trimIndent()
+
+    /** Доступные переменные для ZPL-шаблонов */
+    val availableVariables = listOf(
+        "ARTICUL" to "Артикул товара",
+        "BRAND" to "Бренд",
+        "COMPOSITION" to "Состав",
+        "WIDTH" to "Ширина",
+        "DENSITY" to "Плотность",
+        "PRICE" to "Цена (руб.)",
+        "NAME" to "Наименование",
+        "EAN13" to "Штрихкод EAN-13",
+        "CHAR_NAME" to "Характеристика",
+        "DATE" to "Дата печати",
+        "STOCK_LINES" to "Остатки (склад/ячейка/метры)"
+    )
+
+    /** Подставляет переменные вида {{KEY}} в шаблон */
+    fun render(template: String, vars: Map<String, String>): String {
+        var result = template
+        for ((key, value) in vars) {
+            result = result.replace("{{$key}}", value)
+        }
+        return result
+    }
 }

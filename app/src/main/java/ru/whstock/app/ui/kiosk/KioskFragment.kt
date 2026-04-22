@@ -6,14 +6,17 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import android.widget.GridLayout
+import androidx.recyclerview.widget.GridLayoutManager
+import ru.whstock.app.ui.adapter.A4DialogAdapter
+import ru.whstock.app.ui.adapter.A4Slot
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
@@ -27,13 +30,16 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import ru.whstock.app.MainActivity
 import ru.whstock.app.R
+import ru.whstock.app.core.common.setSafeOnClickListener
+import ru.whstock.app.ui.showCharacteristicPicker
 import ru.whstock.app.databinding.DialogA4PreviewBinding
 import ru.whstock.app.databinding.FragmentKioskBinding
-import ru.whstock.app.databinding.ItemA4SlotBinding
 import ru.whstock.app.domain.model.Product
+import ru.whstock.app.ui.A4ItemDetails
 import ru.whstock.app.ui.A4BufferAddResult
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.appContainer
+import ru.whstock.app.core.scanner.ClipboardScanHelper
 import ru.whstock.app.core.scanner.ScanConsumer
 import ru.whstock.app.ui.adapter.A4PanelAdapter
 import android.widget.FrameLayout
@@ -48,8 +54,7 @@ class KioskFragment : Fragment(), ScanConsumer {
     private val viewModel by viewModels<KioskViewModel> { KioskViewModel.factory(appContainer) }
     private var a4Dialog: AlertDialog? = null
     private var a4DialogBinding: DialogA4PreviewBinding? = null
-    private val a4SlotBindings = mutableListOf<ItemA4SlotBinding>()
-    private var a4AutoAddJob: Job? = null
+    private var a4DialogAdapter: A4DialogAdapter? = null
     private var a4PanelAdapter: A4PanelAdapter? = null
 
     // true — последний поиск был инициирован сканером штрихкода.
@@ -59,6 +64,7 @@ class KioskFragment : Fragment(), ScanConsumer {
     // Скринсейвер: показывается после SCREENSAVER_DELAY_MS бездействия
     private var screensaverView: View? = null
     private var idleJob: Job? = null
+    private var windowFocusListener: ViewTreeObserver.OnWindowFocusChangeListener? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentKioskBinding.inflate(inflater, container, false)
@@ -70,7 +76,7 @@ class KioskFragment : Fragment(), ScanConsumer {
         // кнопка ищет напрямую из него, без диалога.
         val inlineInput = binding.manualSearchInput
         if (inlineInput != null) {
-            binding.manualSearchButton.setOnClickListener {
+            binding.manualSearchButton.setSafeOnClickListener {
                 val value = inlineInput.text.toString().trim()
                 if (value.isNotBlank()) searchFromInput(value)
             }
@@ -81,13 +87,16 @@ class KioskFragment : Fragment(), ScanConsumer {
             }
         } else {
             // На телефоне — открываем диалог как раньше
-            binding.manualSearchButton.setOnClickListener { showManualSearchDialog() }
+            binding.manualSearchButton.setSafeOnClickListener { showManualSearchDialog() }
         }
-        binding.loginButton.setOnClickListener { (requireActivity() as MainActivity).showLoginDialog() }
-        binding.a4ToggleButton.setOnClickListener {
+        binding.kioskClipboardPasteButton.setSafeOnClickListener {
+            pasteFromClipboardIntoSearch(userInitiated = true)
+        }
+        binding.loginButton.setSafeOnClickListener { (requireActivity() as MainActivity).showLoginDialog() }
+        binding.a4ToggleButton.setSafeOnClickListener {
             mainViewModel.setA4CollectMode(!mainViewModel.a4CollectMode.value)
         }
-        binding.a4PreviewButton.setOnClickListener { showA4PreviewDialog() }
+        binding.a4PreviewButton.setSafeOnClickListener { showA4PreviewDialog() }
         setupInlinePanelIfPresent(view)
         setupScreensaver(view)
 
@@ -114,6 +123,64 @@ class KioskFragment : Fragment(), ScanConsumer {
                 renderKioskA4Status()
                 renderA4PreviewDialog()
             }
+        }
+
+        registerWindowFocusForClipboardPaste()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        focusInlineSearchIfPresent()
+    }
+
+    private fun registerWindowFocusForClipboardPaste() {
+        if (windowFocusListener != null) return
+        val root = binding.root
+        windowFocusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (!hasFocus || _binding == null) return@OnWindowFocusChangeListener
+            focusInlineSearchIfPresent()
+            viewLifecycleOwner.lifecycleScope.launch {
+                val s = appContainer.settingsRepository.getSettings()
+                if (s.scanPasteFromClipboardOnFocus) {
+                    pasteFromClipboardIntoSearch(userInitiated = false)
+                }
+            }
+        }
+        root.viewTreeObserver.addOnWindowFocusChangeListener(windowFocusListener)
+    }
+
+    private fun focusInlineSearchIfPresent() {
+        val input = binding.manualSearchInput ?: return
+        input.post {
+            input.requestFocus()
+            input.selectAll()
+        }
+    }
+
+    /**
+     * Вставка текста из буфера как запрос поиска (кнопка или авто при фокусе окна, если включено в настройках).
+     */
+    private fun pasteFromClipboardIntoSearch(userInitiated: Boolean) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val s = appContainer.settingsRepository.getSettings()
+            val text = ClipboardScanHelper.readPlainText(requireContext())?.trim().orEmpty()
+            if (text.isBlank()) {
+                if (userInitiated) {
+                    Toast.makeText(requireContext(), R.string.kiosk_clipboard_empty, Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
+            if (text.length < s.scanMinCodeLength) {
+                if (userInitiated) {
+                    Toast.makeText(
+                        requireContext(),
+                        "Текст в буфере короче минимальной длины (${s.scanMinCodeLength})",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return@launch
+            }
+            searchFromInput(text)
         }
     }
 
@@ -145,9 +212,10 @@ class KioskFragment : Fragment(), ScanConsumer {
     private fun searchFromInput(value: String) {
         resetIdleTimer()
         lastSearchFromBarcode = false
-        // Очищаем поле после отправки
+        val v = value.trim()
+        if (v.isBlank()) return
         binding.manualSearchInput?.text?.clear()
-        viewModel.search(value, explicitType = "articul")
+        viewModel.search(v, explicitType = if (v.contains("-")) null else "articul")
     }
 
     private fun showManualSearchDialog() {
@@ -155,7 +223,7 @@ class KioskFragment : Fragment(), ScanConsumer {
             hint = "Артикул или штрихкод"
             inputType = InputType.TYPE_CLASS_TEXT
         }
-        MaterialAlertDialogBuilder(requireContext())
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Поиск товара")
             .setView(input)
             .setPositiveButton("Найти") { _, _ ->
@@ -166,26 +234,31 @@ class KioskFragment : Fragment(), ScanConsumer {
                 }
             }
             .setNegativeButton("Отмена", null)
-            .show()
+            .setNeutralButton(R.string.kiosk_paste_from_clipboard) { _, _ ->
+                val text = ClipboardScanHelper.readPlainText(requireContext())?.trim().orEmpty()
+                if (text.isBlank()) {
+                    Toast.makeText(requireContext(), R.string.kiosk_clipboard_empty, Toast.LENGTH_SHORT).show()
+                } else {
+                    input.setText(text)
+                    input.selectAll()
+                }
+            }
+            .create()
+        dialog.setOnShowListener {
+            input.requestFocus()
+            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        }
+        dialog.setOnDismissListener {
+            focusInlineSearchIfPresent()
+        }
+        dialog.show()
     }
 
     private fun openProduct(product: Product) {
         // Штрихкод однозначно указывает на характеристику → сразу показываем без выбора.
         // Артикул с несколькими характеристиками → предлагаем выбрать.
         if (!lastSearchFromBarcode && product.characteristics.size > 1) {
-            val items = product.characteristics.map { it.name.ifBlank { "Характеристика" } }.toTypedArray()
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Выберите характеристику")
-                .setItems(items) { _, which ->
-                    val characteristic = product.characteristics[which]
-                    showProduct(product.copy(
-                        priceRub = characteristic.priceRub,
-                        stockRows = characteristic.stockRows,
-                        selectedCharacteristicUid = characteristic.uid,
-                        selectedCharacteristicName = characteristic.name
-                    ))
-                }
-                .show()
+            showCharacteristicPicker(product) { selected -> showProduct(selected) }
         } else {
             // Одна характеристика или штрихкод — открываем сразу
             val resolved = if (product.characteristics.size == 1) {
@@ -255,7 +328,6 @@ class KioskFragment : Fragment(), ScanConsumer {
         }
         dialogBinding.printButton.setOnClickListener { printA4Buffer(closeAfter = true) }
         dialogBinding.closeButton.setOnClickListener { dialog.dismiss() }
-        dialogBinding.manualArtInput.doAfterTextChanged { scheduleA4AutoAdd() }
         dialogBinding.manualArtInput.setOnEditorActionListener { _, actionId, event ->
             val actionDone = actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_SEARCH
             val enterPressed = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
@@ -267,39 +339,31 @@ class KioskFragment : Fragment(), ScanConsumer {
             }
         }
 
+        val adapter = A4DialogAdapter(
+            onDelete = { index -> mainViewModel.removeA4Item(index); focusA4Input() }
+        )
+        a4DialogAdapter = adapter
+        dialogBinding.slotsGrid.layoutManager = GridLayoutManager(requireContext(), 5)
+        dialogBinding.slotsGrid.adapter = adapter
+
         dialog.setOnDismissListener {
-            a4AutoAddJob?.cancel()
-            a4AutoAddJob = null
-            a4SlotBindings.clear()
+            a4DialogAdapter = null
             a4DialogBinding = null
             a4Dialog = null
         }
 
         dialog.show()
-        val dialogWidth = min((resources.displayMetrics.widthPixels * 0.94f).roundToInt(), 920.dp())
-        dialog.window?.setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val dialogWidth = (resources.displayMetrics.widthPixels * 0.97f).roundToInt()
+        val dialogHeight = (resources.displayMetrics.heightPixels * 0.95f).roundToInt()
+        dialog.window?.setLayout(dialogWidth, dialogHeight)
         renderA4PreviewDialog()
         focusA4Input()
-    }
-
-    private fun scheduleA4AutoAdd() {
-        val dialogBinding = a4DialogBinding ?: return
-        a4AutoAddJob?.cancel()
-        val value = dialogBinding.manualArtInput.text?.toString()?.trim().orEmpty()
-        if (value.length < 3) return
-        a4AutoAddJob = viewLifecycleOwner.lifecycleScope.launch {
-            delay(220)
-            if (a4Dialog?.isShowing == true) {
-                addA4ItemFromManualInput()
-            }
-        }
     }
 
     private fun addA4ItemFromManualInput() {
         val dialogBinding = a4DialogBinding ?: return
         val code = dialogBinding.manualArtInput.text?.toString()?.trim().orEmpty()
         if (code.isBlank()) return
-        a4AutoAddJob?.cancel()
         lifecycleScope.launch {
             val result = collectA4Item(code, clearInputAfter = false, refocusInput = true)
             if (result.status != A4BufferAddResult.Status.FULL) {
@@ -322,11 +386,20 @@ class KioskFragment : Fragment(), ScanConsumer {
             if (refocusInput) focusA4Input()
             return A4BufferAddResult(A4BufferAddResult.Status.EMPTY, "")
         }
-        val art = runCatching { appContainer.productRepository.resolveCodeToArt(raw) }
-            .getOrDefault(raw)
+        val product = appContainer.productRepository.searchProductByCode(raw).getOrNull()
+        val art = (product?.articul ?: raw)
             .trim()
             .uppercase()
         val result = mainViewModel.tryAddA4Item(art)
+        product?.let {
+            mainViewModel.upsertA4Details(
+                A4ItemDetails(
+                    art = art,
+                    priceRub = it.priceRub,
+                    totalMeters = it.stockRows.sumOf { row -> row.meters }
+                )
+            )
+        }
         when (result.status) {
             A4BufferAddResult.Status.ADDED -> {
                 Toast.makeText(requireContext(), "Добавлено в A4: ${result.art}", Toast.LENGTH_SHORT).show()
@@ -352,6 +425,7 @@ class KioskFragment : Fragment(), ScanConsumer {
     private fun renderA4PreviewDialog() {
         val dialogBinding = a4DialogBinding ?: return
         val items = mainViewModel.a4Buffer.value
+        val details = mainViewModel.a4Details.value
         val count = items.size
         dialogBinding.a4PreviewStatus.text = "$count/${MainViewModel.A4_BUFFER_LIMIT}"
         dialogBinding.a4PreviewHint.text = if (count == 0) {
@@ -363,59 +437,24 @@ class KioskFragment : Fragment(), ScanConsumer {
         dialogBinding.printButton.isEnabled = count > 0
         dialogBinding.clearButton.isEnabled = count > 0
 
-        a4SlotBindings.clear()
-        dialogBinding.slotsGrid.removeAllViews()
-        repeat(MainViewModel.A4_BUFFER_LIMIT) { index ->
-            val slotBinding = ItemA4SlotBinding.inflate(layoutInflater, dialogBinding.slotsGrid, false)
-            val art = items.getOrNull(index)
-            slotBinding.slotNumber.text = (index + 1).toString()
-            slotBinding.deleteButton.isVisible = !art.isNullOrBlank()
-            slotBinding.deleteButton.setOnClickListener {
-                mainViewModel.removeA4Item(index)
-                focusA4Input()
-            }
-            applyA4SlotStyle(slotBinding, art)
-            dialogBinding.slotsGrid.addView(slotBinding.root, createA4SlotLayoutParams(index))
-            a4SlotBindings += slotBinding
+        // Build full slot list (always A4_BUFFER_LIMIT items, null art = empty slot)
+        val slots = List(MainViewModel.A4_BUFFER_LIMIT) { i ->
+            val art = items.getOrNull(i)
+            val info = art?.let { details[it] }
+            A4Slot(i, art, info?.priceRub, info?.totalMeters)
         }
-    }
-
-    private fun applyA4SlotStyle(slotBinding: ItemA4SlotBinding, art: String?) {
-        if (art.isNullOrBlank()) {
-            slotBinding.slotArt.text = ""
-            slotBinding.root.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.surface_card))
-            slotBinding.root.strokeColor = ContextCompat.getColor(requireContext(), R.color.divider_dark)
-            slotBinding.slotArt.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
-        } else {
-            slotBinding.slotArt.text = art
-            slotBinding.root.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.primary_container))
-            slotBinding.root.strokeColor = ContextCompat.getColor(requireContext(), R.color.primary)
-            slotBinding.slotArt.setTextColor(ContextCompat.getColor(requireContext(), R.color.primary_dark))
-        }
+        a4DialogAdapter?.submitList(slots)
     }
 
     private fun flashA4Duplicate(index: Int) {
-        val slotBinding = a4SlotBindings.getOrNull(index) ?: return
-        slotBinding.root.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.warning_surface))
-        slotBinding.root.strokeColor = ContextCompat.getColor(requireContext(), R.color.warning)
+        val rv = a4DialogBinding?.slotsGrid ?: return
+        val holder = rv.findViewHolderForAdapterPosition(index) as? A4DialogAdapter.SlotViewHolder
+        holder?.flashDuplicate()
         viewLifecycleOwner.lifecycleScope.launch {
             delay(450)
             if (a4DialogBinding != null) {
-                applyA4SlotStyle(slotBinding, mainViewModel.a4Buffer.value.getOrNull(index))
+                holder?.resetStyle(A4Slot(index, mainViewModel.a4Buffer.value.getOrNull(index)))
             }
-        }
-    }
-
-    private fun createA4SlotLayoutParams(index: Int): GridLayout.LayoutParams {
-        val row = index / 5
-        val column = index % 5
-        return GridLayout.LayoutParams(
-            GridLayout.spec(row, 1f),
-            GridLayout.spec(column, 1f)
-        ).apply {
-            width = 0
-            height = 88.dp()
-            setMargins(4.dp(), 4.dp(), 4.dp(), 4.dp())
         }
     }
 
@@ -436,7 +475,7 @@ class KioskFragment : Fragment(), ScanConsumer {
             } else {
                 Toast.makeText(
                     requireContext(),
-                    result.exceptionOrNull()?.message ?: "Ошибка печати",
+                    result.exceptionOrNull()?.message ?: getString(R.string.error_print_failed),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -497,10 +536,13 @@ class KioskFragment : Fragment(), ScanConsumer {
     private fun Int.dp(): Int = (this * resources.displayMetrics.density).roundToInt()
 
     override fun onDestroyView() {
+        windowFocusListener?.let { listener ->
+            _binding?.root?.viewTreeObserver?.removeOnWindowFocusChangeListener(listener)
+        }
+        windowFocusListener = null
         idleJob?.cancel()
-        a4AutoAddJob?.cancel()
         a4Dialog?.dismiss()
-        a4SlotBindings.clear()
+        a4DialogAdapter = null
         a4DialogBinding = null
         a4PanelAdapter = null
         screensaverView = null

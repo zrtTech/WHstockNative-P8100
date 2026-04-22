@@ -8,6 +8,7 @@
     android:padding="16dp">
 
     <com.google.android.material.card.MaterialCardView
+        android:id="@+id/header_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         app:cardCornerRadius="20dp"
@@ -19,19 +20,29 @@
             android:orientation="vertical"
             android:padding="18dp">
 
-            <TextView
+            <com.google.android.material.chip.Chip
+                android:id="@+id/section_chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Работа с документами"
+                android:text="@string/documents_section_chip"
+                android:textColor="@android:color/white"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/section_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Приёмка"
                 android:textColor="@color/text_primary"
-                android:textSize="20sp"
+                android:textSize="24sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/summary_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
                 android:text="Активных: 0 • Завершённых: 0"
                 android:textColor="@color/text_secondary" />
 
@@ -41,7 +52,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
                 android:background="@drawable/bg_surface_card"
-                android:hint="Поиск по названию, дате или артикулу"
+                android:hint="@string/hint_search_documents"
                 android:padding="14dp" />
 
             <LinearLayout
@@ -75,7 +86,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
         android:gravity="center"
-        android:text="Документов пока нет"
+        android:text="@string/empty_documents"
         android:textColor="@color/text_secondary"
         android:visibility="gone" />
 

@@ -7,10 +7,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.whstock.app.AppContainer
 import ru.whstock.app.domain.model.DocumentType
+import ru.whstock.app.domain.model.EmployeeIdentity
 import ru.whstock.app.domain.model.Product
 
 data class A4BufferAddResult(
@@ -26,9 +28,17 @@ data class A4BufferAddResult(
     }
 }
 
-class MainViewModel(private val container: AppContainer) : ViewModel() {
+data class A4ItemDetails(
+    val art: String,
+    val priceRub: Double,
+    val totalMeters: Double
+)
+
+class MainViewModel(val container: AppContainer) : ViewModel() {
     private val _managerLoggedIn = MutableStateFlow(false)
     val managerLoggedIn: StateFlow<Boolean> = _managerLoggedIn.asStateFlow()
+    private val _activeEmployee = MutableStateFlow<EmployeeIdentity?>(null)
+    val activeEmployee: StateFlow<EmployeeIdentity?> = _activeEmployee.asStateFlow()
 
     private val _selectedType = MutableStateFlow(DocumentType.RECEIVE)
     val selectedType: StateFlow<DocumentType> = _selectedType.asStateFlow()
@@ -37,6 +47,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val currentProduct: StateFlow<Product?> = _currentProduct.asStateFlow()
 
     private val _currentProductBaseline = MutableStateFlow<Product?>(null)
+    val currentProductBaseline: StateFlow<Product?> = _currentProductBaseline.asStateFlow()
 
     private val _currentProductDirty = MutableStateFlow(false)
     val currentProductDirty: StateFlow<Boolean> = _currentProductDirty.asStateFlow()
@@ -49,6 +60,24 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _a4Buffer = MutableStateFlow<List<String>>(emptyList())
     val a4Buffer: StateFlow<List<String>> = _a4Buffer.asStateFlow()
+    private val _a4Details = MutableStateFlow<Map<String, A4ItemDetails>>(emptyMap())
+    val a4Details: StateFlow<Map<String, A4ItemDetails>> = _a4Details.asStateFlow()
+
+    // ── Outbox-счётчик ожидающих синхронизации документов ──
+    val outboxCount: StateFlow<Int> = container.documentRepository
+        .observeOutbox()
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /**
+     * Счётчик документов, требующих внимания: исчерпан лимит попыток
+     * автосинхронизации, либо последняя попытка завершилась явной ошибкой.
+     * Используется для отдельного индикатора в overflow-меню.
+     */
+    val attentionCount: StateFlow<Int> = container.documentRepository
+        .observeAttentionOutbox()
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     // ── Badge-счётчики активных документов по типам (как в web tab-badges) ──
     val badgeReceive: StateFlow<Int> = container.documentRepository
@@ -73,6 +102,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         refreshManagerState()
+        refreshEmployeeState()
     }
 
     fun setSelectedType(type: DocumentType) {
@@ -130,16 +160,22 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun removeA4Item(index: Int) {
         val current = _a4Buffer.value.toMutableList()
         if (index in current.indices) {
-            current.removeAt(index)
+            val removed = current.removeAt(index)
             _a4Buffer.value = current
+            _a4Details.value = _a4Details.value - removed
         }
     }
 
     fun clearA4Buffer() {
         _a4Buffer.value = emptyList()
+        _a4Details.value = emptyMap()
     }
 
     fun a4PrintItems(): List<String> = _a4Buffer.value.distinct().take(A4_BUFFER_LIMIT)
+
+    fun upsertA4Details(details: A4ItemDetails) {
+        _a4Details.value = _a4Details.value + (details.art to details)
+    }
 
     fun loginSuccess() {
         viewModelScope.launch {
@@ -154,10 +190,40 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun loginEmployee(identity: EmployeeIdentity) {
+        viewModelScope.launch {
+            container.settingsRepository.loginEmployee(identity)
+            _activeEmployee.value = identity
+        }
+    }
+
+    fun refreshEmployeeState() {
+        viewModelScope.launch {
+            val session = container.settingsRepository.activeEmployeeSession()
+            _activeEmployee.value = session?.let {
+                EmployeeIdentity(
+                    id = it.employeeId,
+                    name = it.employeeName,
+                    pinHash = "",
+                    active = true
+                )
+            }
+        }
+    }
+
+    fun flushOutbox(onResult: (Result<Pair<Int, Int>>) -> Unit) {
+        viewModelScope.launch {
+            val result = container.syncRepository.flushOutbox()
+            onResult(result)
+        }
+    }
+
     fun logout() {
         viewModelScope.launch {
             container.settingsRepository.logout()
+            container.settingsRepository.logoutEmployee()
             _managerLoggedIn.value = false
+            _activeEmployee.value = null
             _temporaryManagerMode.value = false
             clearCurrentProduct()
         }

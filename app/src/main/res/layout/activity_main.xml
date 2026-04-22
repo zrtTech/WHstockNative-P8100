@@ -46,6 +46,6 @@
         app:itemTextColor="@color/bottom_nav_tint"
         app:itemRippleColor="#142563EB"
         app:menu="@menu/menu_bottom_nav"
-        app:labelVisibilityMode="labeled" />
+        app:labelVisibilityMode="selected" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

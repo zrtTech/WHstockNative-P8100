@@ -74,27 +74,39 @@
                 android:id="@+id/print_button"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="36dp"
-                android:text="Печать" />
+                android:layout_height="36dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:textSize="13sp"
+                android:text="Печать"
+                android:contentDescription="Печать строки" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/edit_button"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="36dp"
                 android:layout_marginStart="6dp"
-                android:minHeight="36dp"
-                android:text="Изменить" />
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:textSize="13sp"
+                android:text="Изменить"
+                android:contentDescription="Изменить строку" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/delete_button"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:minHeight="36dp"
-                android:text="Удалить" />
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                app:icon="@drawable/ic_delete"
+                app:iconTint="@color/danger"
+                app:iconSize="18dp"
+                android:contentDescription="Удалить строку" />
 
         </LinearLayout>
 

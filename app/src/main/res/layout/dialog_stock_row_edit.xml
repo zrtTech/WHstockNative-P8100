@@ -1,64 +1,138 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Диалог добавления / редактирования строки остатков товара.
+    Заголовок диалога задаётся программно в ProductCardFragment.editStockRow():
+      Добавить: "Место хранения"
+      Редактировать: "Место хранения · {warehouse} / {cell}"
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="4dp"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
     android:paddingBottom="4dp">
 
+    <!-- Склад — полная ширина -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Склад"
+        android:text="СКЛАД"
+        android:textAllCaps="true"
+        android:letterSpacing="0.08"
         android:textColor="@color/text_secondary"
-        android:textSize="13sp"
+        android:textSize="11sp"
         android:textStyle="bold" />
 
-    <Spinner
+    <AutoCompleteTextView
         android:id="@+id/warehouse_spinner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:background="@drawable/bg_text_field"
         android:minHeight="52dp"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp" />
+        android:paddingStart="14dp"
+        android:paddingEnd="40dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp"
+        android:singleLine="true"
+        android:completionThreshold="0"
+        android:inputType="textCapWords|textAutoCorrect"
+        android:hint="Выберите склад"
+        android:textSize="16sp"
+        android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_hint"
+        android:drawableEnd="@drawable/ic_nav_stockin"
+        android:drawableTint="@color/text_secondary"
+        android:drawablePadding="10dp" />
 
-    <TextView
+    <!-- Ячейка и метраж — рядом, экономим вертикальное пространство -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="Ячейка"
-        android:textColor="@color/text_secondary"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
 
-    <EditText
-        android:id="@+id/cell_input"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:hint="Например A1"
-        android:imeOptions="actionNext"
-        android:inputType="textCapCharacters|textNoSuggestions"
-        android:singleLine="true" />
+        <!-- Ячейка -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:orientation="vertical">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="Метраж"
-        android:textColor="@color/text_secondary"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="ЯЧЕЙКА"
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
-    <EditText
-        android:id="@+id/meters_input"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:hint="Например 12.5"
-        android:imeOptions="actionDone"
-        android:inputType="numberDecimal"
-        android:singleLine="true" />
+            <EditText
+                android:id="@+id/cell_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_text_field"
+                android:minHeight="52dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="14dp"
+                android:paddingBottom="14dp"
+                android:hint="А1"
+                android:imeOptions="actionNext"
+                android:inputType="textCapCharacters|textNoSuggestions"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_hint"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+        </LinearLayout>
+
+        <!-- Метраж -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="МЕТРАЖ, м"
+                android:textAllCaps="true"
+                android:letterSpacing="0.08"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/meters_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_text_field"
+                android:minHeight="52dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="14dp"
+                android:paddingBottom="14dp"
+                android:hint="0.0"
+                android:imeOptions="actionDone"
+                android:inputType="numberDecimal"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_hint"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+
 </LinearLayout>

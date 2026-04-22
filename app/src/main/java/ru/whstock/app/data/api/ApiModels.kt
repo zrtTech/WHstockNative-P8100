@@ -72,7 +72,23 @@ data class PrintersResponse(
 data class SimpleResult(
     val ok: Boolean = false,
     val message: String = "",
-    val error: String = ""
+    val error: String = "",
+    /**
+     * GUID проведённого документа в 1С УНФ.
+     * Middleware возвращает его после успешного POST /post-document.
+     * Используется для отмены документа через POST /cancel-document.
+     */
+    val oneCRef: String? = null
+)
+
+/**
+ * Запрос на отмену (Отмена проведения) документа в 1С УНФ.
+ * [docId] — локальный UUID документа (для логов на сервере).
+ * [oneCRef] — GUID документа в 1С, полученный при проводке.
+ */
+data class CancelDocumentRequest(
+    val docId: String,
+    val oneCRef: String
 )
 
 data class TriggerSyncResponse(
@@ -82,6 +98,21 @@ data class TriggerSyncResponse(
     val logs: List<String> = emptyList()
 )
 
+/**
+ * Обновление метаданных товара в 1С/middleware.
+ *
+ * ВАЖНО: stockRows и qty УДАЛЕНЫ намеренно.
+ * Остатки по складам управляются ТОЛЬКО через документы (WRITEOFF/STOCKIN/MOVE),
+ * которые создаёт AutoDocumentGenerator. Если бы middleware обновлял остатки ещё
+ * и здесь — возникал бы двойной учёт в 1С.
+ *
+ * Это поле обновляет в 1С только:
+ * - Номенклатура.НаименованиеДляПечати
+ * - Номенклатура.Артикул
+ * - Номенклатура.Цена (в регистре цен)
+ * - Пользовательские реквизиты: состав, ширина, плотность, бренд
+ * - Фото
+ */
 data class UpdateProductRequest(
     val uid: String,
     val articul: String,
@@ -92,14 +123,24 @@ data class UpdateProductRequest(
     val width: String,
     val composition: String,
     val brand: String,
-    val density: String,
-    val qty: Double,
-    val stockRows: List<PrintStockRowPayload>
+    val density: String
+    // stockRows и qty удалены — остатки только через документы
 )
 
+/**
+ * Запрос на проводку документа в 1С УНФ.
+ *
+ * [type] — серверный код типа документа (см. [ru.whstock.app.domain.model.DocumentType.serverType]).
+ * [data] — типизированный payload (см. [DocumentPayload]). Middleware опирается на
+ *   [type] как на discriminator, а затем парсит [data] по правилам своего типа:
+ *     RECEIVE_STOCKIN / STOCKIN → ОприходованиеТоваров
+ *     MOVE                     → ПеремещениеТоваров
+ *     WRITEOFF                 → СписаниеТоваров
+ *     PRICE                    → УстановкаЦенНоменклатуры
+ */
 data class PostDocumentRequest(
     val type: String,
-    val data: Map<String, Any?>
+    val data: DocumentPayload
 )
 
 data class PrintStockRowPayload(
@@ -132,4 +173,17 @@ data class PrintHangerRequest(
     val articul: String,
     val uid: String,
     val printerName: String
+)
+
+data class OneCReference(
+    val name: String = "",
+    val guid: String = "",
+    val code: String = ""
+)
+
+data class OneCReferencesResponse(
+    val organizations: List<OneCReference> = emptyList(),
+    val unitsOfMeasure: List<OneCReference> = emptyList(),
+    val priceTypes: List<OneCReference> = emptyList(),
+    val writeoffReasons: List<OneCReference> = emptyList()
 )

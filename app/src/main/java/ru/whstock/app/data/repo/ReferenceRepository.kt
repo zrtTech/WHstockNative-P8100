@@ -72,6 +72,56 @@ class ReferenceRepository(
         response.body() ?: error("Пустой ответ статистики")
     }.onFailure { logRepository.log("stats: ${it.message}") }
 
+    /**
+     * Загружает справочники 1С УНФ с сервера и сохраняет их в настройки.
+     *
+     * Что загружается автоматически:
+     * - Организации  → пользователь выбирает из списка, не вводит вручную
+     * - Единицы измерения → выбирается нужная (обычно "м" для ткани)
+     * - Виды цен → для документа "Установка цен"
+     * - Статьи списания → для документа "Списание"
+     *
+     * Если сервер не поддерживает /references (старый middleware) —
+     * возвращает успех с пустыми списками, не крашит приложение.
+     */
+    suspend fun syncOneCReferences(): Result<ru.whstock.app.data.api.OneCReferencesResponse> = runCatching {
+        val settings = settingsRepository.getSettings()
+        if (settings.developerOfflineMode || settings.kioskDemoMode) {
+            return@runCatching ru.whstock.app.data.api.OneCReferencesResponse()
+        }
+        val api = apiFactory.apiOrNull() ?: error("URL сервера не настроен")
+        val response = api.references()
+        // 404 = старый middleware без этого эндпоинта — не ошибка
+        if (response.code() == 404) return@runCatching ru.whstock.app.data.api.OneCReferencesResponse()
+        require(response.isSuccessful) { "HTTP ${response.code()}" }
+        response.body() ?: ru.whstock.app.data.api.OneCReferencesResponse()
+    }.onFailure { logRepository.log("references: ${it.message}") }
+
+    /**
+     * Автоматически применяет загруженные справочники в настройки.
+     * Устанавливает первую организацию и ЕИ "м" (или "метр") если они ещё не заданы.
+     */
+    suspend fun applyReferencesToSettings(refs: ru.whstock.app.data.api.OneCReferencesResponse) {
+        if (refs.organizations.isEmpty() && refs.unitsOfMeasure.isEmpty()) return
+        settingsRepository.update { current ->
+            var updated = current
+            // Организация: ставим первую если ещё не выбрана
+            if (updated.oneCOrganization.isBlank() && refs.organizations.isNotEmpty()) {
+                updated = updated.copy(oneCOrganization = refs.organizations.first().name)
+            }
+            // ЕИ: ищем "м" или "метр", иначе первую из списка
+            if (updated.oneCDefaultUom == "м" || updated.oneCDefaultUom.isBlank()) {
+                val meter = refs.unitsOfMeasure.firstOrNull {
+                    it.name.equals("м", ignoreCase = true) ||
+                    it.name.equals("метр", ignoreCase = true) ||
+                    it.code.equals("м", ignoreCase = true)
+                }
+                if (meter != null) updated = updated.copy(oneCDefaultUom = meter.name)
+            }
+            updated
+        }
+    }
+
     suspend fun triggerServerSync(): Result<String> = runCatching {
         val api = apiFactory.apiOrNull() ?: error("URL сервера не настроен")
         val response = api.triggerSync()

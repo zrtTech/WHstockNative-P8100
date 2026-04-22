@@ -7,7 +7,7 @@
     <item
         android:id="@+id/nav_move"
         android:icon="@drawable/ic_nav_move"
-        android:title="Перемещение" />
+        android:title="Перемещ." />
     <item
         android:id="@+id/nav_writeoff"
         android:icon="@drawable/ic_nav_writeoff"
@@ -15,7 +15,7 @@
     <item
         android:id="@+id/nav_stockin"
         android:icon="@drawable/ic_nav_stockin"
-        android:title="Оприход" />
+        android:title="Оприход." />
     <item
         android:id="@+id/nav_price"
         android:icon="@drawable/ic_nav_price"

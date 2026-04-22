@@ -19,6 +19,9 @@ interface ProductDao {
     @Query("SELECT * FROM product_cache ORDER BY cachedAt DESC")
     suspend fun getAll(): List<ProductCacheEntity>
 
+    @Query("DELETE FROM product_cache WHERE cachedAt < :expiryTime")
+    suspend fun evictOlderThan(expiryTime: Long)
+
     @Query("DELETE FROM product_cache")
     suspend fun clear()
 }

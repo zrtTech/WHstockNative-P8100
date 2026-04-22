@@ -27,7 +27,7 @@
                 app:cardBackgroundColor="#1FFFFFFF"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="0dp"
-                app:strokeColor="#33FFFFFF"
+                app:strokeColor="@color/kiosk_stroke"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -57,7 +57,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="18dp"
                         android:text="Сканируйте штрихкод, ищите товар вручную и собирайте лист A4 без перехода в общий менеджерский режим."
-                        android:textColor="#B8C8DE"
+                        android:textColor="@color/kiosk_text_muted"
                         android:textSize="16sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -133,6 +133,16 @@
                     android:singleLine="true"
                     android:textColor="@color/text_primary"
                     android:textSize="20sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/kiosk_clipboard_paste_button"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:minHeight="48dp"
+                    android:text="@string/kiosk_paste_from_clipboard"
+                    android:textSize="16sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/manual_search_button"

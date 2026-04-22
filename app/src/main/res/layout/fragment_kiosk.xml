@@ -20,10 +20,10 @@
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardBackgroundColor="#18FFFFFF"
+            app:cardBackgroundColor="@color/kiosk_surface_overlay"
             app:cardCornerRadius="28dp"
             app:cardElevation="0dp"
-            app:strokeColor="#33FFFFFF"
+            app:strokeColor="@color/kiosk_stroke"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -102,7 +102,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
                         android:text="СКАНИРОВАНИЕ АКТИВНО"
-                        android:textColor="#AA57E1FF"
+                        android:textColor="@color/kiosk_scan_accent_muted"
                         android:textSize="12sp"
                         android:textStyle="bold"
                         android:letterSpacing="0.12" />
@@ -123,10 +123,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            app:cardBackgroundColor="#F0F8FF"
+            app:cardBackgroundColor="@color/kiosk_surface_light"
             app:cardCornerRadius="20dp"
             app:cardElevation="0dp"
-            app:strokeColor="#22AADDFF"
+            app:strokeColor="@color/kiosk_stroke_a4"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -197,6 +197,18 @@
             app:iconGravity="textStart"
             app:iconPadding="10dp" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/kiosk_clipboard_paste_button"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:minHeight="52dp"
+            android:text="@string/kiosk_paste_from_clipboard"
+            android:textColor="@android:color/white"
+            app:cornerRadius="14dp"
+            app:strokeColor="#80FFFFFF" />
+
         <!-- ─── ВТОРИЧНЫЕ КНОПКИ ─── -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -204,6 +216,7 @@
             android:layout_marginTop="12dp"
             android:orientation="horizontal">
 
+            <!-- textColor fixed: #B8D4F0 on dark failed WCAG AA (ratio ~2.4:1). White passes 4.5:1+ -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/a4_toggle_button"
                 style="@style/Widget.Material3.Button.OutlinedButton"
@@ -213,9 +226,9 @@
                 android:layout_marginEnd="8dp"
                 android:minHeight="52dp"
                 android:text="Сбор A4"
-                android:textColor="#B8D4F0"
+                android:textColor="@android:color/white"
                 app:cornerRadius="14dp"
-                app:strokeColor="#44FFFFFF" />
+                app:strokeColor="#80FFFFFF" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/a4_preview_button"
@@ -225,9 +238,9 @@
                 android:layout_weight="1"
                 android:minHeight="52dp"
                 android:text="Открыть A4"
-                android:textColor="#B8D4F0"
+                android:textColor="@android:color/white"
                 app:cornerRadius="14dp"
-                app:strokeColor="#44FFFFFF" />
+                app:strokeColor="#80FFFFFF" />
 
         </LinearLayout>
 
@@ -248,7 +261,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/manager_login"
-            android:textColor="#66B8D4F0"
+            android:textColor="@color/kiosk_text_subtle"
             android:textSize="13sp"
             app:rippleColor="#33FFFFFF" />
 

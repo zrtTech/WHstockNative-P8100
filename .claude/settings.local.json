@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(JAVA_HOME=\"C:/Program Files/Android/Android Studio/jbr\" ./gradlew assembleDebug)",
+      "Bash(JAVA_HOME=\"/c/Users/zarte/AppData/Local/Programs/Android Studio/jbr\" ./gradlew assembleDebug)",
+      "Bash(cmd.exe /c \"where java\")",
+      "Bash(cmd.exe /c \"echo %JAVA_HOME%\")",
+      "Bash(cmd.exe /c \"where java 2>&1 & echo JAVA_HOME=%JAVA_HOME%\")",
+      "Bash(ls /c/Users/zarte/.gradle/wrapper/dists/gradle-8.11.1-bin/*/gradle-8.11.1/bin/)",
+      "Bash(ls /c/Users/zarte/.gradle/wrapper/dists/gradle-9.3.1-bin/*/gradle-9.3.1/bin/)",
+      "Bash(cmd.exe /c \"set PATH & where java\")",
+      "Bash(cmd.exe /c \"gradlew.bat assembleDebug\")",
+      "Bash(./gradlew assembleDebug)",
+      "Bash(grep -o '.\\\\{0,30\\\\}from_cell_input.\\\\{0,30\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir/layout/fragment_document_editor.xml\")",
+      "Bash(grep -o '.\\\\{0,30\\\\}from_cell_input.\\\\{0,30\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir/layout/fragment_document_editor.xml\")",
+      "Bash(grep -o '.\\\\{0,30\\\\}from_cell_input.\\\\{0,30\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/build/intermediates/packaged_res/debug/packageDebugResources/layout/fragment_document_editor.xml\")",
+      "Bash(grep -o '.\\\\{0,50\\\\}from_cell_input.\\\\{0,60\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/src/main/res/layout/fragment_document_editor.xml\")",
+      "Bash(xargs grep:*)",
+      "Bash(grep -o '.\\\\{0,80\\\\}from_cell_input.\\\\{0,30\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/build/intermediates/data_binding_layout_info_type_merge/debug/mergeDebugResources/out/fragment_document_editor-layout.xml\")",
+      "Bash(grep -o '.\\\\{0,200\\\\}from_cell_input.\\\\{0,100\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/build/intermediates/data_binding_layout_info_type_merge/debug/mergeDebugResources/out/fragment_document_editor-layout.xml\")",
+      "Bash(grep -o '.\\\\{0,200\\\\}from_wh_input.\\\\{0,100\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/build/intermediates/data_binding_layout_info_type_merge/debug/mergeDebugResources/out/fragment_document_editor-layout.xml\")",
+      "Bash(./gradlew clean:*)",
+      "Bash(grep -o '.\\\\{0,300\\\\}from_wh_input.\\\\{0,100\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/build/intermediates/data_binding_layout_info_type_merge/debug/mergeDebugResources/out/fragment_document_editor-layout.xml\")",
+      "Bash(grep -o '.\\\\{0,50\\\\}cell_input.\\\\{0,80\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/src/main/res/layout-sw720dp/fragment_document_editor.xml\")",
+      "Bash(grep -o '.\\\\{0,10\\\\}from_cell_input.\\\\{0,200\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/src/main/res/layout-sw720dp/fragment_document_editor.xml\")",
+      "Bash(grep -o '.\\\\{0,10\\\\}to_cell_input.\\\\{0,200\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/src/main/res/layout-sw720dp/fragment_document_editor.xml\")",
+      "Bash(grep -o '.\\\\{0,10\\\\}writeoff_cell_input.\\\\{0,200\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/src/main/res/layout-sw720dp/fragment_document_editor.xml\")",
+      "Bash(grep -o '.\\\\{0,10\\\\}stockin_cell_input.\\\\{0,200\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/src/main/res/layout-sw720dp/fragment_document_editor.xml\")",
+      "Bash(./gradlew assembleDebug --info)",
+      "Bash(grep -o '.\\\\{0,20\\\\}from_cell_input.\\\\{0,30\\\\}' \"/c/Users/zarte/Downloads/WHstockNative-master/.claude/worktrees/infallible-feistel/app/src/main/res/layout/fragment_document_editor.xml\")"
+    ]
+  }
+}

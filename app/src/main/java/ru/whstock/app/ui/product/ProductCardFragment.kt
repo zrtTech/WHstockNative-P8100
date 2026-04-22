@@ -28,10 +28,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ru.whstock.app.MainActivity
 import ru.whstock.app.R
+import ru.whstock.app.ui.showCharacteristicPicker
 import ru.whstock.app.core.common.CompositionValidator
 import ru.whstock.app.core.common.ImagePayloads
 import ru.whstock.app.core.common.TextNormalizers
 import ru.whstock.app.core.common.WarehouseNames
+import ru.whstock.app.core.common.setSafeOnClickListener
 import ru.whstock.app.core.scanner.ScanConsumer
 import ru.whstock.app.databinding.DialogInlineEditBinding
 import ru.whstock.app.databinding.DialogStockRowEditBinding
@@ -39,6 +41,10 @@ import ru.whstock.app.databinding.FragmentProductCardBinding
 import ru.whstock.app.domain.model.AppSettings
 import ru.whstock.app.domain.model.Product
 import ru.whstock.app.domain.model.StockRow
+import ru.whstock.app.domain.model.DocumentType
+import ru.whstock.app.domain.model.DocumentItem
+import ru.whstock.app.domain.model.PriceLineSnapshots
+import ru.whstock.app.domain.usecase.AutoDocumentGenerator
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.adapter.StockRowAdapter
 import ru.whstock.app.ui.appContainer
@@ -58,6 +64,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     private var photoLoadJob: Job? = null
     private var autoCloseJob: Job? = null
     private var currentSettings: AppSettings = AppSettings()
+    private var syncInFlight = false
 
     // Фото раскрывается только по нажатию (не тормозит загрузку основной информации)
     private var photoExpanded = false
@@ -65,7 +72,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     private val takeProductPhoto = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         bitmap ?: return@registerForActivityResult
         lifecycleScope.launch {
-            runCatching { ImagePayloads.bitmapToDataUrl(bitmap, cropSquare = true) }
+            runCatching { ImagePayloads.saveToFile(requireContext(), bitmap, cropSquare = true) }
                 .onSuccess { applyPickedPhoto(it) }
                 .onFailure {
                     Toast.makeText(requireContext(), it.message ?: "Не удалось подготовить фото", Toast.LENGTH_LONG).show()
@@ -76,7 +83,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     private val pickProductFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri ?: return@registerForActivityResult
         lifecycleScope.launch {
-            runCatching { ImagePayloads.uriToDataUrl(requireContext(), uri, cropSquare = true) }
+            runCatching { ImagePayloads.saveToFile(requireContext(), uri, cropSquare = true) }
                 .onSuccess { applyPickedPhoto(it) }
                 .onFailure {
                     Toast.makeText(requireContext(), it.message ?: "Не удалось загрузить фото", Toast.LENGTH_LONG).show()
@@ -93,26 +100,26 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         binding.stockList.layoutManager = LinearLayoutManager(requireContext())
         binding.stockList.adapter = stockAdapter
 
-        binding.closeButton.setOnClickListener { closeCard() }
-        binding.managerButton.setOnClickListener { (requireActivity() as MainActivity).showLoginDialog(customerMode = true) }
+        binding.closeButton.setSafeOnClickListener { closeCard() }
+        binding.managerButton.setSafeOnClickListener { (requireActivity() as MainActivity).showLoginDialog(customerMode = true) }
 
         // Фото открывается по нажатию на строку заголовка
         binding.photoToggleRow?.setOnClickListener { togglePhotoSection() }
-        binding.exitCustomerManagerButton.setOnClickListener {
+        binding.exitCustomerManagerButton.setSafeOnClickListener {
             mainViewModel.enableTemporaryManagerMode(false)
             renderManagerState()
         }
-        binding.keepOpenButton.setOnClickListener { pauseAutoClose() }
-        binding.printLabelButton.setOnClickListener { printClientLabel() }
-        binding.printHangerButton.setOnClickListener { printHanger() }
-        binding.syncButton.setOnClickListener { syncProduct() }
-        binding.editButton.setOnClickListener { editProduct() }
-        binding.addStockButton.setOnClickListener { editStockRow(null) }
-        binding.photoCameraButton.setOnClickListener { takeProductPhoto.launch(null) }
-        binding.photoFileButton.setOnClickListener { pickProductFile.launch("image/*") }
-        binding.clearPhotoButton.setOnClickListener { clearPendingPhoto() }
-        binding.photoPrevButton.setOnClickListener { shiftPhoto(-1) }
-        binding.photoNextButton.setOnClickListener { shiftPhoto(1) }
+        binding.keepOpenButton.setSafeOnClickListener { pauseAutoClose() }
+        binding.printLabelButton.setSafeOnClickListener { printClientLabel() }
+        binding.printHangerButton.setSafeOnClickListener { printHanger() }
+        binding.syncButton.setSafeOnClickListener { syncProduct() }
+        binding.editButton.setSafeOnClickListener { editProduct() }
+        binding.addStockButton.setSafeOnClickListener { editStockRow(null) }
+        binding.photoCameraButton.setSafeOnClickListener { takeProductPhoto.launch(null) }
+        binding.photoFileButton.setSafeOnClickListener { pickProductFile.launch("image/*") }
+        binding.clearPhotoButton.setSafeOnClickListener { clearPendingPhoto() }
+        binding.photoPrevButton.setSafeOnClickListener { shiftPhoto(-1) }
+        binding.photoNextButton.setSafeOnClickListener { shiftPhoto(1) }
         setupInlineEditors()
 
         requireActivity().onBackPressedDispatcher.addCallback(
@@ -489,30 +496,121 @@ class ProductCardFragment : Fragment(), ScanConsumer {
 
     private fun printClientLabel() {
         val product = mainViewModel.currentProduct.value ?: return
+        // Disable button + show progress during print to prevent double-tap double-print
+        binding.printLabelButton.isEnabled = false
+        binding.printLabelButton.text = getString(R.string.btn_print_sending)
         lifecycleScope.launch {
             val result = appContainer.printRepository.printClientLabel(product)
-            Toast.makeText(requireContext(), if (result.isSuccess) "Этикетка отправлена" else result.exceptionOrNull()?.message, Toast.LENGTH_LONG).show()
+            binding.printLabelButton.isEnabled = true
+            binding.printLabelButton.text = getString(R.string.btn_print_label)
+            val msg = if (result.isSuccess) getString(R.string.success_label_sent)
+                      else result.exceptionOrNull()?.message ?: getString(R.string.error_print_failed)
+            Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
         }
     }
 
     private fun printHanger() {
         val product = mainViewModel.currentProduct.value ?: return
+        binding.printHangerButton.isEnabled = false
+        binding.printHangerButton.text = getString(R.string.btn_print_sending)
         lifecycleScope.launch {
             val result = appContainer.printRepository.printHanger(product)
-            Toast.makeText(requireContext(), if (result.isSuccess) "Хангер отправлен" else result.exceptionOrNull()?.message, Toast.LENGTH_LONG).show()
+            binding.printHangerButton.isEnabled = true
+            binding.printHangerButton.text = getString(R.string.btn_print_hanger)
+            val msg = if (result.isSuccess) getString(R.string.success_hanger_sent)
+                      else result.exceptionOrNull()?.message ?: getString(R.string.error_print_failed)
+            Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
         }
     }
 
     private fun syncProduct() {
+        if (syncInFlight) return
         val product = mainViewModel.currentProduct.value ?: return
+        val baseline = mainViewModel.currentProductBaseline.value
+        syncInFlight = true
+        binding.syncButton.isEnabled = false
+        binding.syncButton.text = "Отправка..."
         lifecycleScope.launch {
             val result = appContainer.productRepository.pushProductChanges(product)
             if (result.isSuccess) {
+                var totalDocs = 0
+
+                if (baseline != null) {
+                    // Авто-документы для изменений остатков (WRITEOFF / STOCKIN / MOVE)
+                    val stockResult = AutoDocumentGenerator(appContainer.documentRepository).generate(
+                        articul = product.articul,
+                        uid = product.uid,
+                        oldRows = baseline.stockRows,
+                        newRows = product.stockRows
+                    )
+                    totalDocs += stockResult.totalCount
+
+                    // Авто-документ для изменения цены → 1С: УстановкаЦенТоваров
+                    val priceDiff = kotlin.math.abs(product.priceRub - baseline.priceRub)
+                    if (priceDiff > 0.001 && product.priceRub > 0) {
+                        val settings = appContainer.settingsRepository.getSettings()
+                        val snaps = PriceLineSnapshots.fromRubAmounts(
+                            product.priceRub,
+                            baseline.priceRub,
+                            settings
+                        ).fold(
+                            onSuccess = { it },
+                            onFailure = { err ->
+                                Toast.makeText(
+                                    requireContext(),
+                                    "Авто-документ цены не создан: ${err.message ?: "проверьте курс в настройках 1С"}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                null
+                            }
+                        )
+                        if (snaps != null) {
+                            val docId = appContainer.documentRepository.createDocument(
+                                DocumentType.PRICE, "Авто-цена ${product.articul}"
+                            )
+                            appContainer.documentRepository.saveItem(
+                                docId,
+                                DocumentItem(
+                                    id = java.util.UUID.randomUUID().toString(),
+                                    art = product.articul,
+                                    uid = product.uid,
+                                    timestamp = System.currentTimeMillis(),
+                                    newPrice = snaps.rubNewFormatted,
+                                    oldPrice = snaps.rubOldFormatted,
+                                    priceDocCurrency = snaps.docCurrency,
+                                    priceFxRate = snaps.fxRateFormatted,
+                                    priceRubSnapshot = snaps.rubNewFormatted,
+                                    priceUeSnapshot = snaps.ueNewFormatted,
+                                    priceOldRubSnapshot = snaps.rubOldFormatted,
+                                    priceOldUeSnapshot = snaps.ueOldFormatted
+                                )
+                            )
+                            appContainer.documentRepository.closeAndQueueSync(docId, DocumentType.PRICE)
+                            totalDocs++
+                        }
+                    }
+                }
+
+                if (totalDocs > 0) {
+                    Toast.makeText(
+                        requireContext(),
+                        "Создано авто-документов: $totalDocs",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+
                 val synced = product.copy(pendingPhotoBase64 = null)
                 mainViewModel.markCurrentProductSynced(synced)
                 renderProduct(synced)
             }
-            Toast.makeText(requireContext(), if (result.isSuccess) "Изменения отправлены в 1С" else result.exceptionOrNull()?.message, Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                requireContext(),
+                if (result.isSuccess) "Изменения отправлены в 1С" else result.exceptionOrNull()?.message,
+                Toast.LENGTH_LONG
+            ).show()
+            syncInFlight = false
+            binding.syncButton.isEnabled = true
+            binding.syncButton.text = "Синхронизировать"
         }
     }
 
@@ -559,11 +657,11 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         val product = mainViewModel.currentProduct.value ?: return
         val dialogBinding = DialogStockRowEditBinding.inflate(layoutInflater)
         val warehouses = buildWarehouseChoices(existing?.warehouse)
-        val warehouseAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, warehouses).apply {
-            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
-        dialogBinding.warehouseSpinner.adapter = warehouseAdapter
-        dialogBinding.warehouseSpinner.setSelection(warehouses.indexOf(existing?.warehouse.orEmpty()).takeIf { it >= 0 } ?: 0)
+        val warehouseAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, warehouses)
+        dialogBinding.warehouseSpinner.setAdapter(warehouseAdapter)
+        // Pre-fill with existing warehouse name (or first in list)
+        val preselected = existing?.warehouse?.takeIf { it.isNotBlank() } ?: warehouses.firstOrNull().orEmpty()
+        dialogBinding.warehouseSpinner.setText(preselected, false)
         dialogBinding.cellInput.setText(existing?.cell.orEmpty())
         dialogBinding.metersInput.setText(existing?.meters?.takeIf { it > 0.0 }?.let(::formatMetersForInput).orEmpty())
 
@@ -593,7 +691,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
 
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val warehouse = dialogBinding.warehouseSpinner.selectedItem?.toString().orEmpty().trim()
+                val warehouse = dialogBinding.warehouseSpinner.text?.toString().orEmpty().trim()
                 val cell = TextNormalizers.normalizeCell(dialogBinding.cellInput.text?.toString().orEmpty())
                 val meters = dialogBinding.metersInput.text?.toString().orEmpty().replace(',', '.').toDoubleOrNull()
                 if (warehouse.isBlank()) {
@@ -681,26 +779,14 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             val result = appContainer.productRepository.searchProductByCode(code)
             result.onSuccess { openResolvedProduct(it) }
                 .onFailure {
-                    Toast.makeText(requireContext(), it.message ?: "Товар не найден", Toast.LENGTH_LONG).show()
+                    Toast.makeText(requireContext(), it.message ?: getString(R.string.error_product_not_found), Toast.LENGTH_LONG).show()
                 }
         }
     }
 
     private fun openResolvedProduct(product: Product) {
         if (product.characteristics.size > 1) {
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Выберите характеристику")
-                .setItems(product.characteristics.map { it.name.ifBlank { "Характеристика" } }.toTypedArray()) { _, which ->
-                    val characteristic = product.characteristics[which]
-                    val selected = product.copy(
-                        priceRub = characteristic.priceRub,
-                        stockRows = characteristic.stockRows,
-                        selectedCharacteristicUid = characteristic.uid,
-                        selectedCharacteristicName = characteristic.name
-                    )
-                    mainViewModel.openProduct(selected)
-                }
-                .show()
+            showCharacteristicPicker(product) { selected -> mainViewModel.openProduct(selected) }
         } else {
             mainViewModel.openProduct(product)
         }

@@ -15,6 +15,7 @@ import android.widget.AutoCompleteTextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
@@ -22,9 +23,11 @@ import androidx.room.withTransaction
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.launch
+import ru.whstock.app.R
 import ru.whstock.app.core.common.JsonCodec
 import ru.whstock.app.core.common.WarehouseNames
 import ru.whstock.app.core.common.ZplDefaults
+import ru.whstock.app.core.common.setSafeOnClickListener
 import ru.whstock.app.data.db.AppLogEntity
 import ru.whstock.app.data.model.AppBackup
 import ru.whstock.app.databinding.FragmentSettingsBinding
@@ -33,6 +36,7 @@ import ru.whstock.app.domain.model.AppSettings
 import ru.whstock.app.domain.model.PrinterMethod
 import ru.whstock.app.domain.model.ServerPrinter
 import ru.whstock.app.ui.appContainer
+import ru.whstock.app.ui.settings.SettingsBusyAction
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,18 +48,13 @@ class SettingsFragment : Fragment() {
     private val viewModel by viewModels<SettingsViewModel> { SettingsViewModel.factory(appContainer) }
     private val dateFormat = SimpleDateFormat("dd.MM.yyyy", Locale.forLanguageTag("ru-RU"))
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.forLanguageTag("ru-RU"))
-    private val printerMethodOptions = listOf(
-        PrinterMethod.SERVER to "Сервер печати",
-        PrinterMethod.PRINTNODE to "PrintNode API",
-        PrinterMethod.RAWBT to "RawBT / локальная печать"
-    )
-
     private var editableWarehouses: MutableList<String> = mutableListOf()
     private var loadedPrinters: List<ServerPrinter> = emptyList()
     private var currentLogs: List<AppLogEntity> = emptyList()
     private var selectedLogDate: String? = null
     private var pendingLogExport: Pair<String, String>? = null
     private var pendingBackupExport: Pair<String, String>? = null
+    private val defaultActionTitles = mutableMapOf<View, CharSequence>()
 
     private val saveLogsToFile = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val export = pendingLogExport ?: return@registerForActivityResult
@@ -96,34 +95,32 @@ class SettingsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         setupStaticDropdowns()
-        binding.saveButton.setOnClickListener { saveSettings() }
-        binding.testConnectionButton.setOnClickListener { viewModel.testConnection() }
-        binding.syncWarehousesButton.setOnClickListener { viewModel.syncWarehouses() }
-        binding.syncCellsButton.setOnClickListener { viewModel.syncCells() }
-        binding.loadPrintersButton.setOnClickListener { viewModel.loadPrinters() }
-        binding.serverSyncButton.setOnClickListener { viewModel.triggerServerSync() }
-        binding.loadStatsButton.setOnClickListener { viewModel.refreshStats() }
-        binding.changePasswordButton.setOnClickListener { changePassword() }
-        binding.clearLogsButton.setOnClickListener { viewModel.clearLogs() }
-        binding.addWarehouseButton.setOnClickListener { addWarehouse() }
-        binding.copyLogsButton.setOnClickListener { copyLogs() }
-        binding.shareLogsButton.setOnClickListener { shareLogs() }
-        binding.saveLogsButton.setOnClickListener { exportLogsToFile() }
-        binding.exportDataButton.setOnClickListener { exportBackup() }
-        binding.importDataButton.setOnClickListener { importBackupFile.launch(arrayOf("application/json", "text/plain")) }
-        binding.resetZplClientButton.setOnClickListener { binding.zplClientInput.setText(ZplDefaults.client) }
-        binding.resetZplWarehouseButton.setOnClickListener { binding.zplWarehouseInput.setText(ZplDefaults.warehouse) }
+        // Кнопка «← Назад» в шапке — работает на всех layout (телефон + планшет)
+        binding.settingsBackButton.setSafeOnClickListener {
+            requireActivity().onBackPressedDispatcher.onBackPressed()
+        }
+        binding.saveButton.setSafeOnClickListener { saveSettings() }
+        binding.testConnectionButton.setSafeOnClickListener { viewModel.testConnection() }
+        binding.syncWarehousesButton.setSafeOnClickListener { viewModel.syncWarehousesAndCells() }
+        binding.loadPrintersButton.setSafeOnClickListener { viewModel.loadPrinters() }
+        binding.serverSyncButton.setSafeOnClickListener { viewModel.triggerServerSync() }
+        binding.loadStatsButton.setSafeOnClickListener { viewModel.refreshStats() }
+        binding.changePasswordButton.setSafeOnClickListener { changePassword() }
+        binding.syncOnecReferencesButton.setSafeOnClickListener { viewModel.syncOneCReferences() }
+        binding.clearLogsButton.setSafeOnClickListener { viewModel.clearLogs() }
+        binding.addWarehouseButton.setSafeOnClickListener { addWarehouse() }
+        binding.copyLogsButton.setSafeOnClickListener { copyLogs() }
+        binding.shareLogsButton.setSafeOnClickListener { shareLogs() }
+        binding.saveLogsButton.setSafeOnClickListener { exportLogsToFile() }
+        binding.exportDataButton.setSafeOnClickListener { exportBackup() }
+        binding.importDataButton.setSafeOnClickListener { importBackupFile.launch(arrayOf("application/json", "text/plain")) }
+        binding.resetZplClientButton.setSafeOnClickListener { binding.zplClientInput.setText(ZplDefaults.client) }
+        binding.resetZplWarehouseButton.setSafeOnClickListener { binding.zplWarehouseInput.setText(ZplDefaults.warehouse) }
+        rememberActionButtonTexts()
 
         // ── TabLayout: клик по вкладке прокручивает к нужной секции ──
         setupSettingsTabs()
 
-        binding.printMethodInput.setOnItemClickListener { _, _, _, _ ->
-            applyPrintMethodUi(readSelectedPrintMethod())
-            renderInfoPanel(viewModel.settings.value)
-        }
-        binding.printMethodInput.setOnClickListener {
-            binding.printMethodInput.showDropDown()
-        }
         binding.logDateFilter.setOnItemClickListener { _, _, _, _ ->
             selectedLogDate = binding.logDateFilter.text?.toString()?.trim().orEmpty().ifBlank { null }
             renderLogs()
@@ -133,6 +130,7 @@ class SettingsFragment : Fragment() {
                 binding.logDateFilter.showDropDown()
             }
         }
+        binding.logDocIdFilter.doAfterTextChanged { renderLogs() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.settings.collect { bindSettings(it) }
@@ -173,6 +171,9 @@ class SettingsFragment : Fragment() {
                 }
             }
         }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.busyAction.collect { busy -> renderBusyAction(busy) }
+        }
 
         viewModel.refreshStats(showMessage = false)
     }
@@ -185,7 +186,6 @@ class SettingsFragment : Fragment() {
         prefixInput.setTextIfChanged(settings.prefix)
         nextNumberInput.setTextIfChanged(settings.nextNumber.toString())
         printNameDefaultInput.setTextIfChanged(settings.printNameDefault)
-        knownCellsInput.setTextIfChanged(settings.knownCells.joinToString("\n"))
         sessionHoursInput.setTextIfChanged(settings.sessionHours.toString())
         printnodeKeyInput.setTextIfChanged(settings.printNodeKey)
         printnodePrinterInput.setTextIfChanged(settings.printNodePrinterId)
@@ -194,21 +194,67 @@ class SettingsFragment : Fragment() {
         allowNewCellsCheck.isChecked = settings.allowNewCells
         kioskDemoCheck.isChecked = settings.kioskDemoMode
         offlineCheck.isChecked = settings.developerOfflineMode
+        scanSoundCheck.isChecked = settings.enableScanSound
+        scanBufferTimeoutInput.setTextIfChanged(settings.scanBufferTimeoutMs.toString())
+        scanMinLengthInput.setTextIfChanged(settings.scanMinCodeLength.toString())
+        scanNumpadEnterCheck.isChecked = settings.scanTreatNumpadEnter
+        scanCrCharCheck.isChecked = settings.scanTreatCrChar
+        scanEscapeSuffixCheck.isChecked = settings.scanTreatEscapeSuffix
+        scanClipboardOnFocusCheck.isChecked = settings.scanPasteFromClipboardOnFocus
+        scanSerialEnabledCheck.isChecked = settings.scanSerialEnabled
+        scanSerialBaudInput.setTextIfChanged(settings.scanSerialBaudRate.toString())
         showWidthCheck.isChecked = settings.showWidth
         showDensityCheck.isChecked = settings.showDensity
         showBrandCheck.isChecked = settings.showBrand
         showCompositionCheck.isChecked = settings.showComposition
         showFullNameCheck.isChecked = settings.showFullName
 
+        // 1С УНФ поля
+        onecOrganizationInput.setTextIfChanged(settings.oneCOrganization)
+        onecWriteoffReasonInput.setTextIfChanged(settings.oneCDefaultWriteoffReason)
+        onecPriceTypeInput.setTextIfChanged(settings.oneCDefaultPriceType)
+        onecUomInput.setTextIfChanged(settings.oneCDefaultUom.ifBlank { "м" })
+        onecAccountingCurrencyInput.setTextIfChanged(settings.oneCAccountingCurrency.ifBlank { "UE" })
+        rubPerAccountingUnitInput.setTextIfChanged(
+            if (settings.rubPerAccountingUnit > 0.0) settings.rubPerAccountingUnit.toString() else ""
+        )
+
         editableWarehouses = settings.warehouses.toMutableList()
         renderWarehouseList()
 
-        val methodLabel = printerMethodOptions.firstOrNull { it.first == settings.printMethod }?.second
-            ?: printerMethodOptions.first().second
-        printMethodInput.setText(methodLabel, false)
-        applyPrintMethodUi(settings.printMethod)
+        applyPrintMethodUi()
         configurePrinterDropdowns(settings)
         renderInfoPanel(settings)
+        renderSyncStatus(settings)
+    }
+
+    private fun rememberActionButtonTexts() = with(binding) {
+        listOf(
+            saveButton,
+            testConnectionButton,
+            syncWarehousesButton,
+            loadPrintersButton,
+            serverSyncButton,
+            loadStatsButton,
+            syncOnecReferencesButton
+        ).forEach { defaultActionTitles[it] = it.text }
+    }
+
+    private fun renderBusyAction(action: SettingsBusyAction?) = with(binding) {
+        setBusyState(saveButton, action == SettingsBusyAction.SAVE, "Сохранение...")
+        setBusyState(testConnectionButton, action == SettingsBusyAction.TEST_CONNECTION, "Проверка...")
+        setBusyState(syncWarehousesButton, action == SettingsBusyAction.SYNC_WAREHOUSES_AND_CELLS, "Синхронизация...")
+        setBusyState(loadPrintersButton, action == SettingsBusyAction.LOAD_PRINTERS, "Загрузка...")
+        setBusyState(serverSyncButton, action == SettingsBusyAction.SERVER_SYNC, "Запуск...")
+        setBusyState(loadStatsButton, action == SettingsBusyAction.LOAD_STATS, "Обновление...")
+        setBusyState(syncOnecReferencesButton, action == SettingsBusyAction.SYNC_1C_REFS, "Загрузка...")
+    }
+
+    private fun setBusyState(view: View, busy: Boolean, busyText: String) {
+        val button = view as? com.google.android.material.button.MaterialButton ?: return
+        val normal = defaultActionTitles[button] ?: button.text
+        button.isEnabled = !busy
+        button.text = if (busy) busyText else normal
     }
 
     private fun saveSettings() {
@@ -222,7 +268,6 @@ class SettingsFragment : Fragment() {
             nextNumber = binding.nextNumberInput.text.toString().toIntOrNull() ?: 1,
             printNameDefault = binding.printNameDefaultInput.text.toString().trim(),
             warehouses = WarehouseNames.normalizeList(editableWarehouses),
-            knownCells = binding.knownCellsInput.text.toString().lines().map { it.trim().uppercase() }.filter { it.isNotBlank() },
             sessionHours = binding.sessionHoursInput.text.toString().replace(',', '.').toFloatOrNull() ?: 8f,
             printerClient = binding.printerClientInput.text.toString().trim(),
             printerWarehouse = binding.printerWarehouseInput.text.toString().trim(),
@@ -235,23 +280,58 @@ class SettingsFragment : Fragment() {
             allowNewCells = binding.allowNewCellsCheck.isChecked,
             kioskDemoMode = binding.kioskDemoCheck.isChecked,
             developerOfflineMode = binding.offlineCheck.isChecked,
+            enableScanSound = binding.scanSoundCheck.isChecked,
+            scanBufferTimeoutMs = binding.scanBufferTimeoutInput.text.toString().trim().toLongOrNull()?.coerceIn(100L..3000L) ?: 500L,
+            scanMinCodeLength = binding.scanMinLengthInput.text.toString().trim().toIntOrNull()?.coerceIn(1..64) ?: 3,
+            scanTreatNumpadEnter = binding.scanNumpadEnterCheck.isChecked,
+            scanTreatCrChar = binding.scanCrCharCheck.isChecked,
+            scanTreatEscapeSuffix = binding.scanEscapeSuffixCheck.isChecked,
+            scanPasteFromClipboardOnFocus = binding.scanClipboardOnFocusCheck.isChecked,
+            scanSerialEnabled = binding.scanSerialEnabledCheck.isChecked,
+            scanSerialBaudRate = binding.scanSerialBaudInput.text.toString().trim().toIntOrNull()?.coerceIn(1200..921_600) ?: 9600,
             showWidth = binding.showWidthCheck.isChecked,
             showDensity = binding.showDensityCheck.isChecked,
             showBrand = binding.showBrandCheck.isChecked,
             showComposition = binding.showCompositionCheck.isChecked,
             showFullName = binding.showFullNameCheck.isChecked,
-            printMethod = readSelectedPrintMethod()
+            printMethod = PrinterMethod.SERVER,
+            // 1С УНФ обязательные поля
+            oneCOrganization = binding.onecOrganizationInput.text.toString().trim(),
+            oneCDefaultWriteoffReason = binding.onecWriteoffReasonInput.text.toString().trim(),
+            oneCDefaultPriceType = binding.onecPriceTypeInput.text.toString().trim(),
+            oneCDefaultUom = binding.onecUomInput.text.toString().trim().ifBlank { "м" },
+            oneCAccountingCurrency = binding.onecAccountingCurrencyInput.text.toString().trim().ifBlank { "UE" },
+            rubPerAccountingUnit = binding.rubPerAccountingUnitInput.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0
         )
+        val rate = updated.rubPerAccountingUnit
+        if (rate < 0.0) {
+            Toast.makeText(requireContext(), "Курс руб./ед.учёта не может быть отрицательным", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (rate == 0.0 && updated.oneCDefaultPriceType.isNotBlank()) {
+            Toast.makeText(
+                requireContext(),
+                "Для документов установки цен укажите курс > 0 (руб за 1 ед. учёта в 1С).",
+                Toast.LENGTH_LONG
+            ).show()
+        }
         viewModel.save(updated)
     }
 
-    private fun setupStaticDropdowns() {
-        val methodLabels = printerMethodOptions.map { it.second }
-        binding.printMethodInput.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, methodLabels))
-        binding.printMethodInput.keyListener = null
-        binding.printMethodInput.inputType = 0
-        binding.printMethodInput.isCursorVisible = false
+    private fun renderSyncStatus(settings: AppSettings) {
+        binding.syncWarehousesStatus.text = if (editableWarehouses.isEmpty()) {
+            "Склады: не синхронизированы"
+        } else {
+            "Склады: синхронизировано ${editableWarehouses.size}"
+        }
+        binding.syncCellsStatus.text = if (settings.knownCells.isEmpty()) {
+            "Ячейки: не синхронизированы"
+        } else {
+            "Ячейки: синхронизировано ${settings.knownCells.size}"
+        }
+    }
 
+    private fun setupStaticDropdowns() {
         binding.logDateFilter.keyListener = null
         binding.logDateFilter.inputType = 0
         binding.logDateFilter.isCursorVisible = false
@@ -276,10 +356,10 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private fun applyPrintMethodUi(method: PrinterMethod) = with(binding) {
-        printnodeGroup.isVisible = method == PrinterMethod.PRINTNODE
-        serverPrintersGroup.isVisible = method == PrinterMethod.SERVER
-        rawbtHint.isVisible = method == PrinterMethod.RAWBT
+    private fun applyPrintMethodUi() = with(binding) {
+        serverPrintersGroup.isVisible = true
+        printnodeGroup.isVisible = false
+        rawbtHint.isVisible = false
     }
 
     /**
@@ -296,8 +376,21 @@ class SettingsFragment : Fragment() {
             binding.sectionPrint,
             binding.sectionData
         )
+        var tabSelectionFromScroll = false
+
+        fun currentSectionIndexByScrollY(scrollY: Int): Int {
+            // Choose the latest section that is already near/above the viewport top.
+            val threshold = scrollY + 24
+            var index = 0
+            anchors.forEachIndexed { i, view ->
+                if (view.top <= threshold) index = i
+            }
+            return index
+        }
+
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
+                if (tabSelectionFromScroll) return
                 val anchor = anchors.getOrNull(tab.position) ?: return
                 // Ждём отрисовки, затем плавно прокручиваем
                 scroll.post {
@@ -308,18 +401,20 @@ class SettingsFragment : Fragment() {
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
             override fun onTabReselected(tab: TabLayout.Tab) = onTabSelected(tab)
         })
-    }
 
-    private fun readSelectedPrintMethod(): PrinterMethod {
-        val value = binding.printMethodInput.text?.toString()?.trim().orEmpty()
-        return printerMethodOptions.firstOrNull { (_, label) ->
-            label.equals(value, ignoreCase = true)
-        }?.first ?: runCatching { PrinterMethod.valueOf(value.uppercase()) }.getOrDefault(PrinterMethod.SERVER)
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val targetIndex = currentSectionIndexByScrollY(scrollY)
+            if (tabs.selectedTabPosition == targetIndex) return@setOnScrollChangeListener
+            tabSelectionFromScroll = true
+            tabs.getTabAt(targetIndex)?.select()
+            tabSelectionFromScroll = false
+        }
     }
 
     private fun renderWarehouseList() {
         binding.warehousesList.removeAllViews()
         binding.warehousesCounter.text = "Складов: ${editableWarehouses.size}"
+        renderSyncStatus(viewModel.settings.value)
         editableWarehouses.forEachIndexed { index, warehouse ->
             val rowBinding = ItemSettingsWarehouseBinding.inflate(layoutInflater, binding.warehousesList, false)
             rowBinding.warehouseName.text = warehouse
@@ -386,10 +481,9 @@ class SettingsFragment : Fragment() {
             settings.serverUrl.isBlank() -> "Сервер не указан"
             else -> settings.serverUrl
         }
-        val methodLabel = printerMethodOptions.firstOrNull { it.first == readSelectedPrintMethod() }?.second
-            ?: "Сервер печати"
         val printerInfo = if (loadedPrinters.isEmpty()) "принтеры не загружены" else "принтеров: ${loadedPrinters.size}"
-        binding.settingsInfoPanel.text = "Сервер: $serverMode\nСклады: ${editableWarehouses.size} • Ячейки: ${settings.knownCells.size}\nПечать: $methodLabel • $printerInfo"
+        binding.settingsInfoPanel.text =
+            "Сервер: $serverMode\nСклады: ${editableWarehouses.size} • Ячейки: ${settings.knownCells.size}\nПечать: только сервер • $printerInfo"
     }
 
     private fun renderLogs() {
@@ -405,16 +499,25 @@ class SettingsFragment : Fragment() {
         binding.logDateFilter.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, dates))
         binding.logDateFilter.setText(selectedLogDate.orEmpty(), false)
 
+        val docFilter = binding.logDocIdFilter.text?.toString()?.trim().orEmpty()
         val filtered = currentLogs.filter { log ->
-            selectedLogDate == null || formatDate(log.timestamp) == selectedLogDate
+            (selectedLogDate == null || formatDate(log.timestamp) == selectedLogDate) &&
+                (docFilter.isBlank() || log.text.contains(docFilter, ignoreCase = true))
         }
         binding.logsView.text = if (filtered.isEmpty()) {
-            if (currentLogs.isEmpty()) "Нет ошибок" else "Нет записей за эту дату"
+            if (currentLogs.isEmpty()) "Нет ошибок" else "Нет записей за выбранные фильтры"
         } else {
             filtered.joinToString("\n---\n") { log ->
-                "[${formatTime(log.timestamp)}] ${log.text}"
+                "[${formatTime(log.timestamp)}] ${formatLogLineForDisplay(log.text)}"
             }
         }
+    }
+
+    private fun formatLogLineForDisplay(text: String): String = when {
+        text.startsWith("FLOW ") -> "[FLOW] ${text.removePrefix("FLOW ").trim()}"
+        text.startsWith("WARN ") -> "[WARN] ${text.removePrefix("WARN ").trim()}"
+        text.startsWith("ERROR ") -> "[ERROR] ${text.removePrefix("ERROR ").trim()}"
+        else -> text
     }
 
     private fun copyLogs() {
@@ -488,6 +591,25 @@ class SettingsFragment : Fragment() {
     }
 
     private fun confirmBackupImport(backup: AppBackup) {
+        if (isBackupSuspicious(backup)) {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.backup_integrity_warning_title))
+                .setMessage(
+                    getString(
+                        R.string.backup_integrity_warning_message,
+                        backup.documents.size,
+                        backup.items.size
+                    )
+                )
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Продолжить") { _, _ -> showBackupImportConfirmation(backup) }
+                .show()
+            return
+        }
+        showBackupImportConfirmation(backup)
+    }
+
+    private fun showBackupImportConfirmation(backup: AppBackup) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("Импортировать данные?")
             .setMessage(
@@ -505,6 +627,12 @@ class SettingsFragment : Fragment() {
                 applyBackup(backup)
             }
             .show()
+    }
+
+    private fun isBackupSuspicious(backup: AppBackup): Boolean {
+        if (backup.documents.isEmpty()) return false
+        val ratio = backup.items.size.toDouble() / backup.documents.size.toDouble()
+        return backup.items.isEmpty() || ratio < 0.25
     }
 
     private fun applyBackup(backup: AppBackup) {
@@ -537,7 +665,11 @@ class SettingsFragment : Fragment() {
                 appContainer.settingsRepository.save(backup.settings.copy(sessionExpiresAt = 0L))
             }.onSuccess {
                 viewModel.refreshStats(showMessage = false)
-                Toast.makeText(requireContext(), "Резервная копия импортирована", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    requireContext(),
+                    getString(R.string.backup_import_result, backup.documents.size, backup.items.size),
+                    Toast.LENGTH_LONG
+                ).show()
             }.onFailure {
                 Toast.makeText(requireContext(), it.message ?: "Не удалось импортировать резервную копию", Toast.LENGTH_LONG).show()
             }

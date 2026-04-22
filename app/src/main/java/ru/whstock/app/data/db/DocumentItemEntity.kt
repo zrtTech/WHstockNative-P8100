@@ -39,7 +39,13 @@ data class DocumentItemEntity(
     val toCell: String,
     val warehouse: String,
     val cell: String,
-    val meters: String,
+    val meters: Double,
     val newPrice: String,
-    val oldPrice: String
+    val oldPrice: String,
+    val priceDocCurrency: String = "",
+    val priceFxRate: String = "",
+    val priceRubSnapshot: String = "",
+    val priceUeSnapshot: String = "",
+    val priceOldRubSnapshot: String = "",
+    val priceOldUeSnapshot: String = ""
 )

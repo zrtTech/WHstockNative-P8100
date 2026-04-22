@@ -11,6 +11,18 @@ import ru.whstock.app.domain.model.AppSettings
 import java.util.concurrent.TimeUnit
 
 class ApiFactory(private val settingsRepository: SettingsRepository) {
+
+    // ── Per-settings cache — avoids re-creating OkHttpClient + Retrofit on every call.
+    // OkHttpClient owns thread pools and connection pools; leaking them exhausts file descriptors.
+    @Volatile private var cachedApi: Pair<ApiCacheKey, WarehouseApi>? = null
+
+    private data class ApiCacheKey(
+        val baseUrl: String,
+        val apiKey: String,
+        val serverUser: String,
+        val serverPassword: String
+    )
+
     suspend fun apiOrNull(): WarehouseApi? = create(settingsRepository.getSettings())
 
     fun create(settings: AppSettings): WarehouseApi? {
@@ -21,6 +33,10 @@ class ApiFactory(private val settingsRepository: SettingsRepository) {
                 else -> "$it/"
             }
         }
+        val key = ApiCacheKey(baseUrl, settings.apiKey, settings.serverUser, settings.serverPassword)
+        // Return cached instance if settings unchanged
+        cachedApi?.let { (cachedKey, api) -> if (cachedKey == key) return api }
+
         val logger = HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
         val client = OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -42,11 +58,18 @@ class ApiFactory(private val settingsRepository: SettingsRepository) {
             .writeTimeout(15, TimeUnit.SECONDS)
             .build()
 
-        return Retrofit.Builder()
+        val api = Retrofit.Builder()
             .baseUrl(baseUrl)
             .client(client)
             .addConverterFactory(GsonConverterFactory.create(JsonCodec.gson))
             .build()
             .create(WarehouseApi::class.java)
+        cachedApi = key to api
+        return api
+    }
+
+    /** Call when settings change to force a fresh client on the next request. */
+    fun invalidateCache() {
+        cachedApi = null
     }
 }

@@ -32,7 +32,10 @@ object WarehouseNames {
         values.forEach { raw ->
             val normalized = normalizeName(raw)
             if (normalized.isNotBlank()) {
-                ordered.putIfAbsent(normalized.lowercase(locale), normalized)
+                val key = normalized.lowercase(locale)
+                if (!ordered.containsKey(key)) {
+                    ordered[key] = normalized
+                }
             }
         }
         return ordered.values.toList().ifEmpty { defaults }

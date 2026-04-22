@@ -26,19 +26,29 @@
             android:orientation="vertical"
             android:padding="20dp">
 
-            <TextView
+            <com.google.android.material.chip.Chip
+                android:id="@+id/section_chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Документы"
+                android:text="@string/documents_section_chip"
+                android:textColor="@android:color/white"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/section_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Приёмка"
                 android:textColor="@color/text_primary"
-                android:textSize="20sp"
+                android:textSize="24sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/summary_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
                 android:text="Активных: 0 • Завершённых: 0"
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
@@ -74,15 +84,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_surface_card"
-                android:padding="12dp"
-                android:text="Список документов и фильтрация — слева. Выберите нужный документ справа."
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
 
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>

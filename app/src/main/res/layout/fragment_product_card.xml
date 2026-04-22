@@ -19,11 +19,13 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <!-- minHeight 48dp for adequate touch target on kiosk screens -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/close_button"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:text="← Закрыть" />
 
             <Space
@@ -74,6 +76,7 @@
                     android:textSize="24sp"
                     android:textStyle="bold" />
 
+                <!-- INVISIBLE instead of GONE: reserves layout space to prevent price-jump shift -->
                 <TextView
                     android:id="@+id/char_value"
                     android:layout_width="match_parent"
@@ -81,7 +84,7 @@
                     android:layout_marginTop="4dp"
                     android:textColor="@color/text_secondary"
                     android:textSize="15sp"
-                    android:visibility="gone" />
+                    android:visibility="invisible" />
 
                 <!-- ЦЕНА — доминирующий элемент -->
                 <TextView
@@ -418,7 +421,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:visibility="gone"
-            app:cardBackgroundColor="#EDF6FF"
+            app:cardBackgroundColor="@color/manager_surface"
             app:cardCornerRadius="20dp"
             app:cardElevation="0dp">
 

@@ -9,9 +9,10 @@ import androidx.room.RoomDatabase
         DocumentItemEntity::class,
         ProductCacheEntity::class,
         OutboxEntity::class,
-        AppLogEntity::class
+        AppLogEntity::class,
+        DocumentAuditEntity::class
     ],
-    version = 1,
+    version = 11,
     exportSchema = false
 )
 abstract class WarehouseDatabase : RoomDatabase() {
@@ -19,4 +20,5 @@ abstract class WarehouseDatabase : RoomDatabase() {
     abstract fun productDao(): ProductDao
     abstract fun outboxDao(): OutboxDao
     abstract fun logDao(): LogDao
+    abstract fun documentAuditDao(): DocumentAuditDao
 }

@@ -3,18 +3,32 @@ package ru.whstock.app.ui.documents
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.whstock.app.AppContainer
+import ru.whstock.app.domain.model.DocumentAuditRecord
 import ru.whstock.app.domain.model.DocumentItem
 import ru.whstock.app.domain.model.DocumentType
 
+enum class DocumentEditorBusyAction {
+    SAVE_ITEM,
+    DELETE_ITEM,
+    TOGGLE_DOCUMENT_STATE,
+    DELETE_DOCUMENT,
+    QUEUE_SYNC,
+    CANCEL_1C
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class DocumentEditorViewModel(private val container: AppContainer) : ViewModel() {
     private val _docId = MutableStateFlow<String?>(null)
     val docId: StateFlow<String?> = _docId.asStateFlow()
@@ -22,6 +36,32 @@ class DocumentEditorViewModel(private val container: AppContainer) : ViewModel()
     val document = _docId.filterNotNull()
         .flatMapLatest { container.documentRepository.observeDocument(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** true while a sync/cancel HTTP request is in flight — disables the button. */
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    /** One-shot events: "success message" or "error message" for the UI to show as Snackbar. */
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val events = _events.asSharedFlow()
+    private val _busyAction = MutableStateFlow<DocumentEditorBusyAction?>(null)
+    val busyAction: StateFlow<DocumentEditorBusyAction?> = _busyAction.asStateFlow()
+    val audit = _docId.filterNotNull()
+        .flatMapLatest { container.documentAuditRepository.observeByDocument(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList<DocumentAuditRecord>())
+
+    private suspend fun runBusy(
+        action: DocumentEditorBusyAction,
+        block: suspend () -> Unit
+    ) {
+        if (_busyAction.value != null) return
+        _busyAction.value = action
+        try {
+            block()
+        } finally {
+            _busyAction.value = null
+        }
+    }
 
     fun setDocumentId(id: String) {
         _docId.value = id
@@ -32,17 +72,59 @@ class DocumentEditorViewModel(private val container: AppContainer) : ViewModel()
         viewModelScope.launch { container.documentRepository.saveItem(id, item) }
     }
 
+    fun saveItem(item: DocumentItem, docWarehouse: String?) {
+        val id = _docId.value ?: return
+        viewModelScope.launch {
+            runBusy(DocumentEditorBusyAction.SAVE_ITEM) {
+                val employee = container.settingsRepository.activeEmployeeSession()
+                if (!docWarehouse.isNullOrBlank()) {
+                    container.documentRepository.setDocWarehouse(id, docWarehouse)
+                }
+                container.documentRepository.saveItem(
+                    documentId = id,
+                    item = item,
+                    actorId = employee?.employeeId.orEmpty(),
+                    actorName = employee?.employeeName.orEmpty()
+                )
+            }
+        }
+    }
+
     fun deleteItem(itemId: String) {
-        viewModelScope.launch { container.documentRepository.deleteItem(itemId) }
+        viewModelScope.launch {
+            runBusy(DocumentEditorBusyAction.DELETE_ITEM) {
+                val employee = container.settingsRepository.activeEmployeeSession()
+                container.documentRepository.deleteItem(
+                    itemId = itemId,
+                    actorId = employee?.employeeId.orEmpty(),
+                    actorName = employee?.employeeName.orEmpty()
+                )
+            }
+        }
     }
 
     fun closeOrReopen() {
         val document = document.value ?: return
+        val evt = if (document.status.name == "ACTIVE") "doc_close_click" else "doc_reopen_click"
+        container.logAppFlow(
+            "$evt docId=${document.id} type=${document.type.name} statusBefore=${document.status.name} sync=${document.syncState.name}"
+        )
         viewModelScope.launch {
-            if (document.status.name == "ACTIVE") {
-                container.documentRepository.closeDocument(document.id)
-            } else {
-                container.documentRepository.reopenDocument(document.id)
+            runBusy(DocumentEditorBusyAction.TOGGLE_DOCUMENT_STATE) {
+                val employee = container.settingsRepository.activeEmployeeSession()
+                if (document.status.name == "ACTIVE") {
+                    container.documentRepository.closeDocument(
+                        docId = document.id,
+                        actorId = employee?.employeeId.orEmpty(),
+                        actorName = employee?.employeeName.orEmpty()
+                    )
+                } else {
+                    container.documentRepository.reopenDocument(
+                        docId = document.id,
+                        actorId = employee?.employeeId.orEmpty(),
+                        actorName = employee?.employeeName.orEmpty()
+                    )
+                }
             }
         }
     }
@@ -50,16 +132,61 @@ class DocumentEditorViewModel(private val container: AppContainer) : ViewModel()
     fun deleteDocument(onDeleted: () -> Unit) {
         val document = document.value ?: return
         viewModelScope.launch {
-            container.documentRepository.deleteDocument(document.id)
-            onDeleted()
+            runBusy(DocumentEditorBusyAction.DELETE_DOCUMENT) {
+                val employee = container.settingsRepository.activeEmployeeSession()
+                container.documentRepository.deleteDocument(
+                    docId = document.id,
+                    actorId = employee?.employeeId.orEmpty(),
+                    actorName = employee?.employeeName.orEmpty()
+                )
+                onDeleted()
+            }
         }
     }
 
     fun queueSync() {
         val document = document.value ?: return
+        container.logAppFlow(
+            "sync_to_1c_click docId=${document.id} type=${document.type.name} status=${document.status.name}"
+        )
         viewModelScope.launch {
-            container.documentRepository.queueSync(document.id, document.type)
-            container.syncRepository.flushOutbox()
+            runBusy(DocumentEditorBusyAction.QUEUE_SYNC) {
+                _isSyncing.value = true
+                try {
+                    container.documentRepository.queueSync(document.id, document.type)
+                    val (sent, errors) = container.syncRepository.flushOutbox().getOrDefault(0 to 0)
+                    if (errors > 0) _events.tryEmit("Ошибка отправки в 1С")
+                    else if (sent > 0) _events.tryEmit("Документ отправлен в 1С")
+                } finally {
+                    _isSyncing.value = false
+                }
+            }
+        }
+    }
+
+    /**
+     * Отменяет проведение документа в 1С УНФ.
+     * Доступно только если документ имеет oneCRef (т.е. был успешно проведён).
+     * После успеха: документ становится ACTIVE, syncStatus = NONE, oneCRef = null.
+     */
+    fun cancelInOneC() {
+        val docId = _docId.value ?: return
+        val ref = document.value?.oneCRef
+        if (ref.isNullOrBlank()) {
+            _events.tryEmit("Документ не проведён в 1С")
+            return
+        }
+        viewModelScope.launch {
+            runBusy(DocumentEditorBusyAction.CANCEL_1C) {
+                _isSyncing.value = true
+                try {
+                    container.documentRepository.cancelInOneC(docId)
+                        .onSuccess { _events.tryEmit("Проведение отменено в 1С") }
+                        .onFailure { _events.tryEmit("Ошибка: ${it.message}") }
+                } finally {
+                    _isSyncing.value = false
+                }
+            }
         }
     }
 

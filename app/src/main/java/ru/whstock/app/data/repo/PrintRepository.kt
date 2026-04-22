@@ -28,7 +28,9 @@ class PrintRepository(
     ): Result<Unit> = runCatching {
         val settings = settingsRepository.getSettings()
         if (settings.isLocalPrintMode()) return@runCatching
-        val api = apiFactory.create(settings) ?: error("URL сервера не настроен")
+
+        val api = apiFactory.create(settings)
+            ?: error("Печать недоступна: URL сервера не настроен. Укажите сервер в настройках.")
         val response = api.printLabel(
             PrintLabelRequest(
                 labelType = "warehouse",
@@ -44,13 +46,16 @@ class PrintRepository(
                 stockRows = stockRows
             )
         )
-        require(response.isSuccessful) { "HTTP ${response.code()}" }
-    }.onFailure { logRepository.log("print warehouse: ${it.message}") }
+        if (!response.isSuccessful) {
+            error("Печать недоступна: сервер печати не ответил (HTTP ${response.code()}). Проверьте связь и имя принтера.")
+        }
+    }.onFailure { logRepository.log("ERROR print warehouse: ${it.message}") }
 
     suspend fun printHanger(product: Product): Result<Unit> = runCatching {
         val settings = settingsRepository.getSettings()
         if (settings.isLocalPrintMode()) return@runCatching
-        val api = apiFactory.create(settings) ?: error("URL сервера не настроен")
+        val api = apiFactory.create(settings)
+            ?: error("Печать недоступна: URL сервера не настроен.")
         val response = api.printHanger(
             PrintHangerRequest(
                 articul = product.articul,
@@ -58,21 +63,28 @@ class PrintRepository(
                 printerName = settings.printerHanger
             )
         )
-        require(response.isSuccessful) { "HTTP ${response.code()}" }
-    }.onFailure { logRepository.log("print hanger: ${it.message}") }
+        if (!response.isSuccessful) {
+            error("Печать недоступна: сервер печати не ответил (HTTP ${response.code()}).")
+        }
+    }.onFailure { logRepository.log("ERROR print hanger: ${it.message}") }
 
     suspend fun printA4(articuls: List<String>): Result<Unit> = runCatching {
         val settings = settingsRepository.getSettings()
         if (settings.isLocalPrintMode()) return@runCatching
-        val api = apiFactory.create(settings) ?: error("URL сервера не настроен")
+        val api = apiFactory.create(settings)
+            ?: error("Печать недоступна: URL сервера не настроен.")
         val response = api.printA4(PrintA4Request(articuls.distinct().take(10), settings.printerA4))
-        require(response.isSuccessful) { "HTTP ${response.code()}" }
-    }.onFailure { logRepository.log("print a4: ${it.message}") }
+        if (!response.isSuccessful) {
+            error("Печать недоступна: сервер печати не ответил (HTTP ${response.code()}).")
+        }
+    }.onFailure { logRepository.log("ERROR print a4: ${it.message}") }
 
     private suspend fun printLabel(labelType: String, printer: String, product: Product): Result<Unit> = runCatching {
         val settings = settingsRepository.getSettings()
         if (settings.isLocalPrintMode()) return@runCatching
-        val api = apiFactory.create(settings) ?: error("URL сервера не настроен")
+
+        val api = apiFactory.create(settings)
+            ?: error("Печать недоступна: URL сервера не настроен.")
         val response = api.printLabel(
             PrintLabelRequest(
                 labelType = labelType,
@@ -95,8 +107,11 @@ class PrintRepository(
                 }
             )
         )
-        require(response.isSuccessful) { "HTTP ${response.code()}" }
-    }.onFailure { logRepository.log("print label: ${it.message}") }
+        if (!response.isSuccessful) {
+            error("Печать недоступна: сервер печати не ответил (HTTP ${response.code()}). Проверьте связь и имя принтера.")
+        }
+    }.onFailure { logRepository.log("ERROR print label: ${it.message}") }
 }
 
-private fun AppSettings.isLocalPrintMode(): Boolean = developerOfflineMode || kioskDemoMode
+private fun AppSettings.isLocalPrintMode(): Boolean =
+    developerOfflineMode || kioskDemoMode

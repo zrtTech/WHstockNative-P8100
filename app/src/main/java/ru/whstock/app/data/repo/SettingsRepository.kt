@@ -3,6 +3,7 @@ package ru.whstock.app.data.repo
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -17,6 +18,8 @@ import ru.whstock.app.core.common.PasswordHasher
 import ru.whstock.app.core.common.WarehouseNames
 import ru.whstock.app.core.common.ZplDefaults
 import ru.whstock.app.domain.model.AppSettings
+import ru.whstock.app.domain.model.EmployeeIdentity
+import ru.whstock.app.domain.model.EmployeeSession
 import ru.whstock.app.domain.model.PrinterMethod
 
 private val Context.settingsDataStore by preferencesDataStore(name = "whstock_settings")
@@ -28,7 +31,7 @@ class SettingsRepository(private val context: Context) {
         val serverPassword = stringPreferencesKey("server_password")
         val apiKey = stringPreferencesKey("api_key")
         val managerPasswordHash = stringPreferencesKey("manager_hash")
-        val managerPasswordRaw = stringPreferencesKey("manager_raw")
+        // manager_raw key kept for migration read-then-delete only; never written again
         val sessionHours = floatPreferencesKey("session_hours")
         val prefix = stringPreferencesKey("prefix")
         val nextNumber = intPreferencesKey("next_number")
@@ -53,6 +56,30 @@ class SettingsRepository(private val context: Context) {
         val zplClient = stringPreferencesKey("zpl_client")
         val zplWarehouse = stringPreferencesKey("zpl_warehouse")
         val sessionExpiresAt = longPreferencesKey("session_expires_at")
+        val enableScanSound = booleanPreferencesKey("enable_scan_sound")
+        val scanBufferTimeoutMs = longPreferencesKey("scan_buffer_timeout_ms")
+        val scanMinCodeLength = intPreferencesKey("scan_min_code_length")
+        val scanTreatNumpadEnter = booleanPreferencesKey("scan_treat_numpad_enter")
+        val scanTreatCrChar = booleanPreferencesKey("scan_treat_cr_char")
+        val scanTreatEscapeSuffix = booleanPreferencesKey("scan_treat_escape_suffix")
+        val scanPasteFromClipboardOnFocus = booleanPreferencesKey("scan_paste_clipboard_on_focus")
+        val scanSerialEnabled = booleanPreferencesKey("scan_serial_enabled")
+        val scanSerialBaudRate = intPreferencesKey("scan_serial_baud_rate")
+        val employeesJson = stringPreferencesKey("employees_json")
+        val employeeSessionHours = floatPreferencesKey("employee_session_hours")
+        val employeeSessionId = stringPreferencesKey("employee_session_id")
+        val employeeSessionName = stringPreferencesKey("employee_session_name")
+        val employeeSessionExpiresAt = longPreferencesKey("employee_session_expires_at")
+        // 1С УНФ интеграция
+        val oneCOrganization = stringPreferencesKey("onec_organization")
+        val oneCDefaultUom = stringPreferencesKey("onec_default_uom")
+        val oneCCurrency = stringPreferencesKey("onec_currency")
+        val oneCAccountingCurrency = stringPreferencesKey("onec_accounting_currency")
+        val rubPerAccountingUnit = doublePreferencesKey("rub_per_accounting_unit")
+        // onec_default_supplier удалён — Приёмка → Оприходование, поставщик не нужен
+        val oneCDefaultWriteoffReason = stringPreferencesKey("onec_writeoff_reason")
+        val oneCDefaultPriceType = stringPreferencesKey("onec_price_type")
+        // onec_default_contract удалён вместе с поставщиком
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map(::toSettings)
@@ -68,7 +95,8 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.serverPassword] = settings.serverPassword
             prefs[Keys.apiKey] = settings.apiKey
             prefs[Keys.managerPasswordHash] = settings.managerPasswordHash
-            prefs[Keys.managerPasswordRaw] = settings.managerPasswordRaw
+            // Erase any legacy plaintext password on every save (migration path)
+            prefs.remove(stringPreferencesKey("manager_raw"))
             prefs[Keys.sessionHours] = settings.sessionHours
             prefs[Keys.prefix] = settings.prefix
             prefs[Keys.nextNumber] = settings.nextNumber
@@ -93,6 +121,28 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.zplClient] = settings.zplClientTemplate.ifBlank { ZplDefaults.client }
             prefs[Keys.zplWarehouse] = settings.zplWarehouseTemplate.ifBlank { ZplDefaults.warehouse }
             prefs[Keys.sessionExpiresAt] = settings.sessionExpiresAt
+            prefs[Keys.enableScanSound] = settings.enableScanSound
+            prefs[Keys.scanBufferTimeoutMs] = settings.scanBufferTimeoutMs
+            prefs[Keys.scanMinCodeLength] = settings.scanMinCodeLength
+            prefs[Keys.scanTreatNumpadEnter] = settings.scanTreatNumpadEnter
+            prefs[Keys.scanTreatCrChar] = settings.scanTreatCrChar
+            prefs[Keys.scanTreatEscapeSuffix] = settings.scanTreatEscapeSuffix
+            prefs[Keys.scanPasteFromClipboardOnFocus] = settings.scanPasteFromClipboardOnFocus
+            prefs[Keys.scanSerialEnabled] = settings.scanSerialEnabled
+            prefs[Keys.scanSerialBaudRate] = settings.scanSerialBaudRate
+            prefs[Keys.employeesJson] = JsonCodec.toJson(settings.employees)
+            prefs[Keys.employeeSessionHours] = settings.employeeSessionHours
+            prefs[Keys.employeeSessionId] = settings.employeeSessionId
+            prefs[Keys.employeeSessionName] = settings.employeeSessionName
+            prefs[Keys.employeeSessionExpiresAt] = settings.employeeSessionExpiresAt
+            // 1С УНФ
+            prefs[Keys.oneCOrganization] = settings.oneCOrganization
+            prefs[Keys.oneCDefaultUom] = settings.oneCDefaultUom
+            prefs[Keys.oneCCurrency] = settings.oneCCurrency
+            prefs[Keys.oneCAccountingCurrency] = settings.oneCAccountingCurrency
+            prefs[Keys.rubPerAccountingUnit] = settings.rubPerAccountingUnit
+            prefs[Keys.oneCDefaultWriteoffReason] = settings.oneCDefaultWriteoffReason
+            prefs[Keys.oneCDefaultPriceType] = settings.oneCDefaultPriceType
         }
     }
 
@@ -103,20 +153,33 @@ class SettingsRepository(private val context: Context) {
     suspend fun verifyManagerPassword(password: String): Boolean {
         val settings = getSettings()
         return when {
+            // Есть хеш — сверяем только по нему
             settings.managerPasswordHash.isNotBlank() ->
                 settings.managerPasswordHash.equals(PasswordHasher.sha256Hex(password), ignoreCase = true)
 
-            else -> settings.managerPasswordRaw == password
+            else -> {
+                // Хеша нет. Проверяем legacy-ключ manager_raw (старые устройства).
+                val rawKey = stringPreferencesKey("manager_raw")
+                val rawValue = context.settingsDataStore.data.first()[rawKey]
+
+                val correctPassword = when {
+                    !rawValue.isNullOrBlank() -> rawValue  // есть сырой пароль из старой версии
+                    else -> "1234"                          // дефолт для новых установок
+                }
+
+                if (password == correctPassword) {
+                    // Успех — мигрируем на хеш, удаляем сырой пароль
+                    updateManagerPassword(password)
+                    true
+                } else false
+            }
         }
     }
 
     suspend fun updateManagerPassword(password: String) {
-        update {
-            it.copy(
-                managerPasswordHash = PasswordHasher.sha256Hex(password),
-                managerPasswordRaw = password
-            )
-        }
+        update { it.copy(managerPasswordHash = PasswordHasher.sha256Hex(password)) }
+        // Erase legacy plaintext key if it exists
+        context.settingsDataStore.edit { prefs -> prefs.remove(stringPreferencesKey("manager_raw")) }
     }
 
     suspend fun login() {
@@ -131,13 +194,84 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun isLoggedIn(): Boolean = getSettings().sessionExpiresAt > System.currentTimeMillis()
 
+    suspend fun activeEmployeeSession(): EmployeeSession? {
+        val settings = getSettings()
+        if (settings.employeeSessionExpiresAt <= System.currentTimeMillis()) return null
+        if (settings.employeeSessionId.isBlank() || settings.employeeSessionName.isBlank()) return null
+        return EmployeeSession(
+            employeeId = settings.employeeSessionId,
+            employeeName = settings.employeeSessionName,
+            expiresAt = settings.employeeSessionExpiresAt
+        )
+    }
+
+    suspend fun isEmployeeLoggedIn(): Boolean = activeEmployeeSession() != null
+
+    suspend fun verifyEmployeeByPinOrQr(inputRaw: String): EmployeeIdentity? {
+        val input = inputRaw.trim()
+        if (input.isBlank()) return null
+        val settings = getSettings()
+        val employees = settings.employees.filter { it.active }
+        val normalized = input.uppercase()
+
+        val byQr = when {
+            normalized.startsWith("EMP_PIN:") -> {
+                val token = input.substringAfter("EMP_PIN:", "").trim()
+                employees.firstOrNull { it.qrToken.equals(token, ignoreCase = true) }
+            }
+            normalized.startsWith("EMP:") -> {
+                val employeeId = input.split(":").getOrNull(1)?.trim().orEmpty()
+                employees.firstOrNull { it.id.equals(employeeId, ignoreCase = true) }
+            }
+            else -> employees.firstOrNull { it.qrToken.isNotBlank() && it.qrToken.equals(input, ignoreCase = true) }
+        }
+        if (byQr != null) return byQr
+
+        val pinHash = PasswordHasher.sha256Hex(input)
+        val byPin = employees.firstOrNull { it.pinHash.equals(pinHash, ignoreCase = true) }
+        if (byPin != null) return byPin
+
+        // Fallback: if employee directory is not configured yet, manager PIN opens as "Менеджер".
+        val managerPinOk = verifyManagerPassword(input)
+        return if (managerPinOk && settings.employees.isEmpty()) {
+            EmployeeIdentity(
+                id = "manager",
+                name = "Менеджер",
+                pinHash = pinHash,
+                qrToken = "",
+                active = true
+            )
+        } else null
+    }
+
+    suspend fun loginEmployee(identity: EmployeeIdentity) {
+        val settings = getSettings()
+        val expiresAt = System.currentTimeMillis() + (settings.employeeSessionHours * 3600_000L).toLong()
+        update {
+            it.copy(
+                employeeSessionId = identity.id,
+                employeeSessionName = identity.name,
+                employeeSessionExpiresAt = expiresAt
+            )
+        }
+    }
+
+    suspend fun logoutEmployee() {
+        update {
+            it.copy(
+                employeeSessionId = "",
+                employeeSessionName = "",
+                employeeSessionExpiresAt = 0L
+            )
+        }
+    }
+
     private fun toSettings(prefs: Preferences): AppSettings = AppSettings(
         serverUrl = prefs[Keys.serverUrl].orEmpty(),
         serverUser = prefs[Keys.serverUser].orEmpty(),
         serverPassword = prefs[Keys.serverPassword].orEmpty(),
         apiKey = prefs[Keys.apiKey].orEmpty(),
         managerPasswordHash = prefs[Keys.managerPasswordHash].orEmpty(),
-        managerPasswordRaw = prefs[Keys.managerPasswordRaw] ?: "1234",
         sessionHours = prefs[Keys.sessionHours] ?: 8f,
         prefix = prefs[Keys.prefix] ?: "R26",
         nextNumber = prefs[Keys.nextNumber] ?: 1,
@@ -156,8 +290,9 @@ class SettingsRepository(private val context: Context) {
         showFullName = prefs[Keys.showFullName] ?: false,
         kioskDemoMode = prefs[Keys.kioskDemo] ?: false,
         developerOfflineMode = prefs[Keys.devOffline] ?: false,
-        printMethod = runCatching { PrinterMethod.valueOf(prefs[Keys.printMethod] ?: PrinterMethod.SERVER.name) }
-            .getOrDefault(PrinterMethod.SERVER),
+        printMethod = prefs[Keys.printMethod]?.let { raw ->
+            runCatching { PrinterMethod.valueOf(raw) }.getOrNull()
+        } ?: PrinterMethod.SERVER,
         printerClient = prefs[Keys.printerClient].orEmpty(),
         printerWarehouse = prefs[Keys.printerWarehouse].orEmpty(),
         printerHanger = prefs[Keys.printerHanger].orEmpty(),
@@ -166,6 +301,28 @@ class SettingsRepository(private val context: Context) {
         printNodePrinterId = prefs[Keys.printNodePrinterId].orEmpty(),
         zplClientTemplate = prefs[Keys.zplClient].takeUnless { it.isNullOrBlank() } ?: ZplDefaults.client,
         zplWarehouseTemplate = prefs[Keys.zplWarehouse].takeUnless { it.isNullOrBlank() } ?: ZplDefaults.warehouse,
-        sessionExpiresAt = prefs[Keys.sessionExpiresAt] ?: 0L
+        sessionExpiresAt = prefs[Keys.sessionExpiresAt] ?: 0L,
+        enableScanSound = prefs[Keys.enableScanSound] ?: true,
+        scanBufferTimeoutMs = prefs[Keys.scanBufferTimeoutMs] ?: 500L,
+        scanMinCodeLength = prefs[Keys.scanMinCodeLength] ?: 3,
+        scanTreatNumpadEnter = prefs[Keys.scanTreatNumpadEnter] ?: true,
+        scanTreatCrChar = prefs[Keys.scanTreatCrChar] ?: true,
+        scanTreatEscapeSuffix = prefs[Keys.scanTreatEscapeSuffix] ?: false,
+        scanPasteFromClipboardOnFocus = prefs[Keys.scanPasteFromClipboardOnFocus] ?: false,
+        scanSerialEnabled = prefs[Keys.scanSerialEnabled] ?: false,
+        scanSerialBaudRate = prefs[Keys.scanSerialBaudRate] ?: 9600,
+        employees = JsonCodec.fromJson<List<EmployeeIdentity>>(prefs[Keys.employeesJson]).orEmpty(),
+        employeeSessionHours = prefs[Keys.employeeSessionHours] ?: 8f,
+        employeeSessionId = prefs[Keys.employeeSessionId].orEmpty(),
+        employeeSessionName = prefs[Keys.employeeSessionName].orEmpty(),
+        employeeSessionExpiresAt = prefs[Keys.employeeSessionExpiresAt] ?: 0L,
+        // 1С УНФ интеграция
+        oneCOrganization = prefs[Keys.oneCOrganization].orEmpty(),
+        oneCDefaultUom = prefs[Keys.oneCDefaultUom].takeUnless { it.isNullOrBlank() } ?: "м",
+        oneCCurrency = prefs[Keys.oneCCurrency].takeUnless { it.isNullOrBlank() } ?: "RUB",
+        oneCAccountingCurrency = prefs[Keys.oneCAccountingCurrency].takeUnless { it.isNullOrBlank() } ?: "UE",
+        rubPerAccountingUnit = prefs[Keys.rubPerAccountingUnit] ?: 0.0,
+        oneCDefaultWriteoffReason = prefs[Keys.oneCDefaultWriteoffReason].orEmpty(),
+        oneCDefaultPriceType = prefs[Keys.oneCDefaultPriceType].orEmpty()
     )
 }

@@ -1,24 +1,35 @@
 package ru.whstock.app
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.commit
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.badge.BadgeDrawable
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationBarView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import ru.whstock.app.core.scanner.UsbSerialScanManager
+import ru.whstock.app.core.common.SoundManager
 import ru.whstock.app.core.scanner.ScanConsumer
 import ru.whstock.app.core.scanner.ScannerInputBuffer
 import ru.whstock.app.databinding.ActivityMainBinding
@@ -36,6 +47,12 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     private val viewModel by viewModels<MainViewModel> { MainViewModel.factory(container) }
     private lateinit var scannerInputBuffer: ScannerInputBuffer
     private var suppressNavCallback = false
+    private var managerLoginDialog: androidx.appcompat.app.AlertDialog? = null
+    private var employeeLoginDialog: androidx.appcompat.app.AlertDialog? = null
+    private var kioskRedirectJob: Job? = null
+    private var previousManagerLoggedIn: Boolean? = null
+    private var usbSerialScanManager: UsbSerialScanManager? = null
+    private var usbSerialConfigKey: Pair<Boolean, Int>? = null
 
     // Одно из двух будет null в зависимости от конфигурации экрана
     private val bottomNav get() = binding.bottomNavigation
@@ -54,19 +71,82 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
 
         supportFragmentManager.addOnBackStackChangedListener { syncChromeWithCurrentFragment() }
 
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val f = supportFragmentManager.findFragmentById(R.id.fragment_container)
+                    container.logAppFlow("back_pressed fragment=${f?.javaClass?.simpleName ?: "none"}")
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        )
+
         scannerInputBuffer = ScannerInputBuffer(this)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                container.settingsRepository.settingsFlow.collect { s ->
+                    scannerInputBuffer.setTimeoutMs(s.scanBufferTimeoutMs.coerceIn(50L, 10_000L))
+                    scannerInputBuffer.setMinLength(s.scanMinCodeLength.coerceIn(1, 128))
+                    scannerInputBuffer.setTreatNumpadEnter(s.scanTreatNumpadEnter)
+                    scannerInputBuffer.setTreatCrChar(s.scanTreatCrChar)
+                    scannerInputBuffer.setTreatEscapeSuffix(s.scanTreatEscapeSuffix)
+
+                    val serialKey = s.scanSerialEnabled to s.scanSerialBaudRate.coerceIn(300, 921_600)
+                    if (serialKey != usbSerialConfigKey) {
+                        usbSerialScanManager?.stop()
+                        usbSerialScanManager = null
+                        usbSerialConfigKey = serialKey
+                        if (s.scanSerialEnabled) {
+                            val baud = serialKey.second
+                            val mgr = UsbSerialScanManager(applicationContext, baud) { line ->
+                                scannerInputBuffer.submitRaw(line)
+                            }
+                            usbSerialScanManager = mgr
+                            mgr.start(lifecycleScope)
+                        }
+                    }
+                }
+            }
+        }
 
         setupNavigation()
         setupRailFooterButtons()
 
         lifecycleScope.launch {
             viewModel.managerLoggedIn.collect { loggedIn ->
+                if (previousManagerLoggedIn == true && !loggedIn) {
+                    val f = supportFragmentManager.findFragmentById(R.id.fragment_container)
+                    container.logAppFlow(
+                        "session_expired fragment=${f?.javaClass?.simpleName ?: "none"}"
+                    )
+                }
+                previousManagerLoggedIn = loggedIn
+
+                kioskRedirectJob?.cancel()
                 setNavVisible(
                     loggedIn && supportFragmentManager.findFragmentById(R.id.fragment_container) !is ProductCardFragment
                 )
                 invalidateOptionsMenu()
                 if (!loggedIn && supportFragmentManager.findFragmentById(R.id.fragment_container) !is KioskFragment) {
-                    openKiosk()
+                    // Avoid accidental jump to kiosk on transient auth-state reads.
+                    // Re-check once after a short delay before actual redirect.
+                    kioskRedirectJob = lifecycleScope.launch {
+                        delay(1500)
+                        viewModel.refreshManagerState()
+                        if (!viewModel.managerLoggedIn.value &&
+                            supportFragmentManager.findFragmentById(R.id.fragment_container) !is KioskFragment
+                        ) {
+                            val f = supportFragmentManager.findFragmentById(R.id.fragment_container)
+                            container.logAppFlow(
+                                "forced_kiosk_redirect reason=manager_session_after_delay fragment=${f?.javaClass?.simpleName ?: "none"}"
+                            )
+                            openKiosk("manager_session_after_delay")
+                        }
+                    }
                 } else if (loggedIn && supportFragmentManager.findFragmentById(R.id.fragment_container) is KioskFragment) {
                     openDocumentList(viewModel.selectedType.value)
                 }
@@ -77,8 +157,19 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         lifecycleScope.launch {
             while (true) {
                 viewModel.refreshManagerState()
+                viewModel.refreshEmployeeState()
                 delay(30_000)
             }
+        }
+
+        // Outbox count — обновляет меню при изменении очереди
+        lifecycleScope.launch {
+            viewModel.outboxCount.collect { invalidateOptionsMenu() }
+        }
+
+        // Attention count — отдельный пункт меню «Требуют внимания»
+        lifecycleScope.launch {
+            viewModel.attentionCount.collect { invalidateOptionsMenu() }
         }
 
         // Badge-счётчики на вкладках
@@ -93,7 +184,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
                 if (container.settingsRepository.isLoggedIn()) {
                     openDocumentList(DocumentType.RECEIVE)
                 } else {
-                    openKiosk()
+                    openKiosk("cold_start_not_logged_in")
                 }
             }
         }
@@ -142,6 +233,75 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         // Navigation Rail не имеет title — заголовок отображается в шапке Rail
     }
 
+    private fun updateRailHeader(type: DocumentType?) {
+        val rail = navRail ?: return
+        val header = rail.getHeaderView() ?: return
+        val titleView = header.findViewById<TextView>(R.id.nav_rail_section_title)
+        val iconView  = header.findViewById<android.widget.ImageView>(R.id.nav_rail_section_icon)
+        if (type == null) {
+            titleView?.text = getString(R.string.kiosk_title)
+            titleView?.setTextColor(ContextCompat.getColor(this, R.color.primary))
+            iconView?.setImageResource(R.drawable.ic_kiosk_logo)
+            iconView?.setColorFilter(ContextCompat.getColor(this, R.color.primary))
+            return
+        }
+        val color = ContextCompat.getColor(this, railSectionColor(type))
+        titleView?.text = type.title
+        titleView?.setTextColor(color)
+        iconView?.setImageResource(railSectionIcon(type))
+        iconView?.setColorFilter(color)
+    }
+
+    private fun railSectionColor(type: DocumentType): Int = when (type) {
+        DocumentType.RECEIVE -> R.color.secondary
+        DocumentType.MOVE -> R.color.warning
+        DocumentType.WRITEOFF -> R.color.danger
+        DocumentType.STOCKIN -> R.color.primary
+        DocumentType.PRICE -> R.color.success
+    }
+
+    private fun railSectionIcon(type: DocumentType): Int = when (type) {
+        DocumentType.RECEIVE  -> R.drawable.ic_nav_receive
+        DocumentType.MOVE     -> R.drawable.ic_nav_move
+        DocumentType.WRITEOFF -> R.drawable.ic_nav_writeoff
+        DocumentType.STOCKIN  -> R.drawable.ic_nav_stockin
+        DocumentType.PRICE    -> R.drawable.ic_nav_price
+    }
+
+    private fun sectionContainerRes(type: DocumentType): Int = when (type) {
+        DocumentType.RECEIVE  -> R.color.secondary_container
+        DocumentType.MOVE     -> R.color.warning_surface
+        DocumentType.WRITEOFF -> R.color.danger_container
+        DocumentType.STOCKIN  -> R.color.primary_container
+        DocumentType.PRICE    -> R.color.success_container
+    }
+
+    /**
+     * Окрашивает тулбар (телефон) или боковую колонку навигации (планшет) в цвет активного раздела.
+     * Даёт менеджеру мгновенный визуальный контекст: «я в Приёмке» / «я в Списании».
+     */
+    private fun setToolbarAccent(solidColorRes: Int, containerColorRes: Int? = null) {
+        val solidColor = ContextCompat.getColor(this, solidColorRes)
+        // Phone — toolbar + AppBarLayout + status bar
+        binding.appBarLayout?.setBackgroundColor(solidColor)
+        binding.toolbar?.setBackgroundColor(solidColor)
+        window.statusBarColor = darken(solidColor, 0.12f)
+        // Tablet — лёгкий тинт левой колонки + цветной pill индикатор на Rail
+        val containerColor = ContextCompat.getColor(
+            this, containerColorRes ?: android.R.color.white
+        )
+        binding.navRailColumn?.setBackgroundColor(containerColor)
+        // Pill-индикатор активной иконки Rail окрашивается в цвет раздела
+        navRail?.setItemActiveIndicatorColor(ColorStateList.valueOf(solidColor))
+    }
+
+    private fun darken(color: Int, factor: Float): Int {
+        val r = (Color.red(color)   * (1f - factor)).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * (1f - factor)).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color)  * (1f - factor)).toInt().coerceIn(0, 255)
+        return Color.argb(Color.alpha(color), r, g, b)
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         // Overflow menu только при наличии toolbar (phone/portrait)
         if (binding.toolbar != null) {
@@ -159,11 +319,37 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             fragment !is ProductCardFragment
         menu.findItem(R.id.action_logout)?.isVisible = showOverflow
         menu.findItem(R.id.action_settings)?.isVisible = showOverflow
+        val outboxCount = viewModel.outboxCount.value
+        menu.findItem(R.id.action_flush_outbox)?.apply {
+            isVisible = showOverflow && outboxCount > 0
+            title = "Отправить очередь ($outboxCount)"
+        }
+        val attentionCount = viewModel.attentionCount.value
+        menu.findItem(R.id.action_attention)?.apply {
+            isVisible = showOverflow && attentionCount > 0
+            title = "⚠ Требуют внимания ($attentionCount)"
+        }
         return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
+            R.id.action_attention -> {
+                openAttention()
+                true
+            }
+            R.id.action_flush_outbox -> {
+                Toast.makeText(this, "Отправка очереди...", Toast.LENGTH_SHORT).show()
+                viewModel.flushOutbox { result ->
+                    result.onSuccess { (sent, errors) ->
+                        Toast.makeText(this, "Отправлено: $sent, ошибок: $errors", Toast.LENGTH_LONG).show()
+                        invalidateOptionsMenu()
+                    }.onFailure { e ->
+                        Toast.makeText(this, "Ошибка: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+                true
+            }
             R.id.action_logout -> {
                 viewModel.logout()
                 true
@@ -190,18 +376,35 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     }
 
     override fun onScanDetected(code: String) {
+        lifecycleScope.launch {
+            if (container.settingsRepository.getSettings().enableScanSound) {
+                SoundManager.playBeep()
+            }
+        }
         val fragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
         if (fragment is ScanConsumer) {
             fragment.onScan(code)
         }
     }
 
-    fun openKiosk() {
+    override fun onDestroy() {
+        usbSerialScanManager?.stop()
+        usbSerialScanManager = null
+        usbSerialConfigKey = null
+        SoundManager.release()
+        super.onDestroy()
+    }
+
+    fun openKiosk(flowReason: String = "explicit") {
+        container.logAppFlow("open_kiosk reason=$flowReason")
         supportFragmentManager.commit {
             replace(R.id.fragment_container, KioskFragment())
         }
         setNavVisible(false)
         setTitle(getString(R.string.kiosk_title))
+        supportActionBar?.subtitle = null
+        setToolbarAccent(R.color.primary, android.R.color.white)
+        updateRailHeader(null)
         supportActionBar?.setDisplayHomeAsUpEnabled(false)
         invalidateOptionsMenu()
     }
@@ -213,6 +416,9 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         }
         setNavVisible(false)
         setTitle("Карточка товара")
+        supportActionBar?.subtitle = null
+        val t = viewModel.selectedType.value
+        setToolbarAccent(railSectionColor(t), sectionContainerRes(t))
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         invalidateOptionsMenu()
     }
@@ -236,19 +442,65 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         }
         setNavVisible(true)
         setTitle(type.title)
+        supportActionBar?.subtitle = null
+        setToolbarAccent(railSectionColor(type), sectionContainerRes(type))
+        updateRailHeader(type)
         supportActionBar?.setDisplayHomeAsUpEnabled(false)
         invalidateOptionsMenu()
     }
 
-    fun openDocumentEditor(documentId: String) {
+    /**
+     * Открывает редактор документа.
+     * [documentName] и [documentType] используются для заголовка тулбара, чтобы
+     * сотрудник всегда видел с каким документом он работает.
+     */
+    fun openDocumentEditor(
+        documentId: String,
+        documentName: String = "",
+        documentType: ru.whstock.app.domain.model.DocumentType? = null
+    ) {
+        val t = documentType ?: viewModel.selectedType.value
+        container.logAppFlow(
+            "doc_open docId=$documentId type=${t.name} name=${documentName.trim().take(48)}"
+        )
         supportFragmentManager.commit {
             replace(R.id.fragment_container, DocumentEditorFragment.newInstance(documentId))
             addToBackStack(DocumentEditorFragment::class.java.simpleName)
         }
         setNavVisible(false)
-        setTitle("Документ")
+        // Тулбар: subtitle = раздел, title = имя документа — менеджер всегда видит контекст
+        val accentType = documentType ?: viewModel.selectedType.value
+        setTitle(buildDocumentTitle(documentName, documentType))
+        supportActionBar?.subtitle = accentType.title
+        setToolbarAccent(railSectionColor(accentType), sectionContainerRes(accentType))
+        updateRailHeader(accentType)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         invalidateOptionsMenu()
+    }
+
+    private fun buildDocumentTitle(name: String, type: ru.whstock.app.domain.model.DocumentType?): String {
+        val typeName = type?.title ?: ""
+        val trimmed = name.trim()
+        val title = if (type != null) {
+            ru.whstock.app.domain.model.stripLeadingDocumentTypeTitle(name, type)
+        } else {
+            trimmed
+        }
+        return when {
+            title.isNotBlank() -> title
+            typeName.isNotBlank() -> typeName
+            else -> getString(R.string.document_editor_title)
+        }
+    }
+
+    fun updateDocumentTitle(name: String, type: ru.whstock.app.domain.model.DocumentType?) {
+        val currentFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
+        if (currentFragment is DocumentEditorFragment) {
+            setTitle(buildDocumentTitle(name, type))
+            val accentType = type ?: viewModel.selectedType.value
+            supportActionBar?.subtitle = accentType.title
+            setToolbarAccent(railSectionColor(accentType), sectionContainerRes(accentType))
+        }
     }
 
     fun openSettings() {
@@ -258,6 +510,21 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         }
         setNavVisible(false)
         setTitle(getString(R.string.settings))
+        supportActionBar?.subtitle = null
+        setToolbarAccent(R.color.primary, android.R.color.white)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        invalidateOptionsMenu()
+    }
+
+    fun openAttention() {
+        supportFragmentManager.commit {
+            replace(R.id.fragment_container, ru.whstock.app.ui.sync.AttentionFragment())
+            addToBackStack("AttentionFragment")
+        }
+        setNavVisible(false)
+        setTitle("Требуют внимания")
+        supportActionBar?.subtitle = null
+        setToolbarAccent(R.color.danger, R.color.danger_container)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         invalidateOptionsMenu()
     }
@@ -267,26 +534,57 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             is KioskFragment -> {
                 setNavVisible(false)
                 setTitle(getString(R.string.kiosk_title))
+                supportActionBar?.subtitle = null
+                setToolbarAccent(R.color.primary, android.R.color.white)
+                updateRailHeader(null)
                 supportActionBar?.setDisplayHomeAsUpEnabled(false)
             }
             is DocumentListFragment -> {
+                val t = viewModel.selectedType.value
                 setNavVisible(viewModel.managerLoggedIn.value)
-                setTitle(viewModel.selectedType.value.title)
+                setTitle(t.title)
+                supportActionBar?.subtitle = null
+                setToolbarAccent(railSectionColor(t), sectionContainerRes(t))
+                updateRailHeader(t)
                 supportActionBar?.setDisplayHomeAsUpEnabled(false)
             }
             is DocumentEditorFragment -> {
                 setNavVisible(false)
-                setTitle("Документ")
+                val editorFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
+                        as? ru.whstock.app.ui.documents.DocumentEditorFragment
+                val doc = editorFragment?.currentDocument()
+                val editorTitle = if (doc != null) buildDocumentTitle(doc.name, doc.type)
+                                  else getString(R.string.document_editor_title)
+                val accentType = doc?.type ?: viewModel.selectedType.value
+                setTitle(editorTitle)
+                supportActionBar?.subtitle = accentType.title
+                setToolbarAccent(railSectionColor(accentType), sectionContainerRes(accentType))
+                updateRailHeader(accentType)
                 supportActionBar?.setDisplayHomeAsUpEnabled(true)
             }
             is SettingsFragment -> {
                 setNavVisible(false)
                 setTitle(getString(R.string.settings))
+                supportActionBar?.subtitle = null
+                setToolbarAccent(R.color.primary, android.R.color.white)
+                updateRailHeader(viewModel.selectedType.value)
                 supportActionBar?.setDisplayHomeAsUpEnabled(true)
             }
             is ProductCardFragment -> {
                 setNavVisible(false)
                 setTitle("Карточка товара")
+                supportActionBar?.subtitle = null
+                val t = viewModel.selectedType.value
+                setToolbarAccent(railSectionColor(t), sectionContainerRes(t))
+                updateRailHeader(t)
+                supportActionBar?.setDisplayHomeAsUpEnabled(true)
+            }
+            is ru.whstock.app.ui.sync.AttentionFragment -> {
+                setNavVisible(false)
+                setTitle("Требуют внимания")
+                supportActionBar?.subtitle = null
+                setToolbarAccent(R.color.danger, R.color.danger_container)
+                updateRailHeader(viewModel.selectedType.value)
                 supportActionBar?.setDisplayHomeAsUpEnabled(true)
             }
         }
@@ -314,32 +612,142 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     }
 
     fun showLoginDialog(customerMode: Boolean = false) {
-        val input = EditText(this).apply {
-            hint = "Пароль"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        if (managerLoginDialog?.isShowing == true || employeeLoginDialog?.isShowing == true) return
+        val dialogView = layoutInflater.inflate(R.layout.dialog_login, null)
+        val passwordInput = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
+        val passwordLayout = dialogView.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.password_layout)
+        val errorText = dialogView.findViewById<TextView>(R.id.login_error)
+        val subtitle = dialogView.findViewById<TextView>(R.id.login_subtitle)
+        val cancelBtn = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.login_cancel_button)
+        val confirmBtn = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.login_confirm_button)
+
+        if (customerMode) {
+            subtitle.text = "Временный доступ к режиму менеджера"
+        } else {
+            subtitle.text = "Сканируйте QR сотрудника или введите PIN"
+            passwordLayout.hint = "QR или PIN"
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(if (customerMode) "Временный менеджерский доступ" else "Вход персонала")
-            .setView(input)
-            .setPositiveButton("Войти") { _, _ ->
-                lifecycleScope.launch {
-                    val ok = container.settingsRepository.verifyManagerPassword(input.text.toString())
-                    if (ok) {
-                        if (customerMode) {
-                            viewModel.enableTemporaryManagerMode(true)
-                            invalidateOptionsMenu()
-                        } else {
-                            viewModel.loginSuccess()
-                        }
-                        if (!customerMode && supportFragmentManager.findFragmentById(R.id.fragment_container) is KioskFragment) {
-                            openDocumentList(DocumentType.RECEIVE)
-                        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogView)
+            .create()
+        managerLoginDialog = dialog
+        dialog.setOnDismissListener { managerLoginDialog = null }
+
+        // Скрыть стандартные кнопки диалога — используем свои внутри layout
+        dialog.show()
+
+        val attemptLogin = {
+            val password = passwordInput.text.toString()
+            confirmBtn.isEnabled = false
+            confirmBtn.text = "Проверка…"
+            errorText.isVisible = false
+            passwordLayout.error = null
+
+            lifecycleScope.launch {
+                val employee = if (!customerMode) {
+                    container.settingsRepository.verifyEmployeeByPinOrQr(password)
+                } else {
+                    null
+                }
+                val ok = if (!customerMode) {
+                    employee != null
+                } else {
+                    container.settingsRepository.verifyManagerPassword(password)
+                }
+                confirmBtn.isEnabled = true
+                confirmBtn.text = "Войти"
+                if (ok) {
+                    dialog.dismiss()
+                    if (customerMode) {
+                        viewModel.enableTemporaryManagerMode(true)
+                        invalidateOptionsMenu()
                     } else {
-                        Toast.makeText(this@MainActivity, "Неверный пароль", Toast.LENGTH_SHORT).show()
+                        viewModel.loginSuccess()
+                        employee?.let { viewModel.loginEmployee(it) }
                     }
+                    if (!customerMode && supportFragmentManager.findFragmentById(R.id.fragment_container) is KioskFragment) {
+                        openDocumentList(DocumentType.RECEIVE)
+                    }
+                } else {
+                    errorText.isVisible = true
+                    passwordLayout.error = " " // показывает красную рамку без дублирования текста
+                    if (!customerMode) {
+                        errorText.text = "Сотрудник не найден. Проверьте QR/PIN."
+                    }
+                    passwordInput.selectAll()
+                    passwordInput.requestFocus()
                 }
             }
-            .setNegativeButton("Отмена", null)
-            .show()
+        }
+
+        cancelBtn.setOnClickListener { dialog.dismiss() }
+        confirmBtn.setOnClickListener { attemptLogin() }
+
+        // Нажатие Enter на клавиатуре = "Войти"
+        passwordInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) { attemptLogin(); true }
+            else false
+        }
+
+        // Фокус на поле пароля и открытие клавиатуры
+        passwordInput.requestFocus()
+    }
+
+    fun showEmployeeLoginDialog() {
+        if (employeeLoginDialog?.isShowing == true || managerLoginDialog?.isShowing == true) return
+        val dialogView = layoutInflater.inflate(R.layout.dialog_login, null)
+        val passwordInput = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
+        val passwordLayout = dialogView.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.password_layout)
+        val errorText = dialogView.findViewById<TextView>(R.id.login_error)
+        val subtitle = dialogView.findViewById<TextView>(R.id.login_subtitle)
+        val cancelBtn = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.login_cancel_button)
+        val confirmBtn = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.login_confirm_button)
+
+        subtitle.text = "Сканируйте QR сотрудника или введите PIN"
+        passwordLayout.hint = "QR или PIN"
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogView)
+            .create()
+        employeeLoginDialog = dialog
+        dialog.setOnDismissListener { employeeLoginDialog = null }
+        dialog.show()
+
+        val attemptLogin = {
+            val code = passwordInput.text.toString()
+            confirmBtn.isEnabled = false
+            confirmBtn.text = "Проверка…"
+            errorText.isVisible = false
+            passwordLayout.error = null
+
+            lifecycleScope.launch {
+                val employee = container.settingsRepository.verifyEmployeeByPinOrQr(code)
+                confirmBtn.isEnabled = true
+                confirmBtn.text = "Войти"
+                if (employee != null) {
+                    viewModel.loginEmployee(employee)
+                    dialog.dismiss()
+                    Toast.makeText(this@MainActivity, "Сотрудник: ${employee.name}", Toast.LENGTH_SHORT).show()
+                } else {
+                    errorText.text = "Сотрудник не найден. Проверьте QR/PIN."
+                    errorText.isVisible = true
+                    passwordLayout.error = " "
+                    passwordInput.selectAll()
+                    passwordInput.requestFocus()
+                }
+            }
+        }
+
+        cancelBtn.setOnClickListener { dialog.dismiss() }
+        confirmBtn.setOnClickListener { attemptLogin() }
+        passwordInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                attemptLogin(); true
+            } else {
+                false
+            }
+        }
+        passwordInput.requestFocus()
     }
 }

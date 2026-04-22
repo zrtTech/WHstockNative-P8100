@@ -23,30 +23,32 @@
             android:orientation="vertical"
             android:padding="24dp">
 
-            <TextView
+            <com.google.android.material.chip.Chip
+                android:id="@+id/section_chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Работа с документами"
+                android:text="@string/documents_section_chip"
+                android:textColor="@android:color/white"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/section_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Приёмка"
                 android:textColor="@color/text_primary"
-                android:textSize="24sp"
+                android:textSize="30sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/summary_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:text="Активных: 0 • Завершённых: 0"
                 android:textColor="@color/text_secondary"
                 android:textSize="16sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="Ищите документ по названию, дате или артикулу, либо сразу открывайте карточку товара для менеджера."
-                android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
 
             <EditText
                 android:id="@+id/search_input"
@@ -75,15 +77,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_surface_card"
-                android:padding="16dp"
-                android:text="На планшете список и управление разнесены по зонам: слева действия, справа документы. Так меньше лишних касаний и лучше читается на больших экранах."
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 

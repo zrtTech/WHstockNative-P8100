@@ -21,7 +21,17 @@ data class DocumentItem(
     val toCell: String = "",
     val warehouse: String = "",
     val cell: String = "",
-    val meters: String = "",
+    val meters: Double = 0.0,
     val newPrice: String = "",
-    val oldPrice: String = ""
+    val oldPrice: String = "",
+    /** 1С document/line currency code for price payload (e.g. UE), fixed when line is saved. */
+    val priceDocCurrency: String = "",
+    /** RUB per 1 accounting unit at line save time (string for stable JSON). */
+    val priceFxRate: String = "",
+    /** New price in RUB snapshot. */
+    val priceRubSnapshot: String = "",
+    /** New price in accounting units for middleware/1С. */
+    val priceUeSnapshot: String = "",
+    val priceOldRubSnapshot: String = "",
+    val priceOldUeSnapshot: String = ""
 )

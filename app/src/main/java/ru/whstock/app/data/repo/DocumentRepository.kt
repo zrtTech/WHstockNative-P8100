@@ -2,52 +2,62 @@ package ru.whstock.app.data.repo
 
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import ru.whstock.app.core.common.JsonCodec
+import ru.whstock.app.data.api.CancelDocumentRequest
+import ru.whstock.app.data.db.DocumentAuditEntity
 import ru.whstock.app.data.db.DocumentEntity
-import ru.whstock.app.data.db.DocumentItemEntity
 import ru.whstock.app.data.db.OutboxEntity
 import ru.whstock.app.data.db.WarehouseDatabase
 import ru.whstock.app.data.model.toDomain
 import ru.whstock.app.data.model.toEntity
+import ru.whstock.app.domain.model.DocumentAuditRecord
 import ru.whstock.app.domain.model.DocumentItem
 import ru.whstock.app.domain.model.DocumentStatus
 import ru.whstock.app.domain.model.DocumentType
 import ru.whstock.app.domain.model.SyncState
 import ru.whstock.app.domain.model.WarehouseDocument
+import java.util.UUID
 
 class DocumentRepository(
     private val database: WarehouseDatabase,
-    private val logRepository: LogRepository
+    private val logRepository: LogRepository,
+    private val apiFactory: ApiFactory? = null,
+    private val settingsRepository: SettingsRepository? = null,
+    /**
+     * Планировщик немедленной синхронизации. Опционален, чтобы существующие юнит-тесты
+     * без Context/WorkManager оставались жизнеспособными. В production-DI [AppContainer]
+     * всегда передаёт реальный [SyncScheduler].
+     */
+    private val syncScheduler: SyncScheduler? = null
 ) {
     private val documentDao = database.documentDao()
     private val outboxDao = database.outboxDao()
+    private val auditDao = database.documentAuditDao()
 
     /** Поток с количеством активных документов данного типа (для badge-счётчиков) */
     fun observeActiveCount(type: DocumentType): Flow<Int> =
         documentDao.observeActiveCount(type.name)
 
+    /**
+     * Uses @Transaction + @Relation — Room fetches related items efficiently in a single
+     * additional query per emission. Eliminates the previous O(N×M) combine(observeAllItems).
+     */
     fun observeDocuments(type: DocumentType): Flow<List<WarehouseDocument>> =
-        combine(
-            documentDao.observeDocuments(type.name),
-            documentDao.observeAllItems()
-        ) { documents, items ->
-            val itemsByDocumentId = items.groupBy { it.documentId }
-            documents.map { entity ->
-                entity.toDomain(itemsByDocumentId[entity.id].orEmpty())
-            }
-        }
+        documentDao.observeDocumentsWithItems(type.name)
+            .map { list -> list.map { it.toDomain() } }
 
     fun observeDocument(docId: String): Flow<WarehouseDocument?> =
-        combine(
-            documentDao.observeDocumentEntity(docId),
-            documentDao.observeItems(docId)
-        ) { entity, items ->
-            entity?.toDomain(items)
-        }
+        documentDao.observeDocument(docId).map { entity -> entity?.toDomain() }
 
-    suspend fun createDocument(type: DocumentType, name: String): String {
-        val id = System.currentTimeMillis().toString(36)
+    suspend fun createDocument(
+        type: DocumentType,
+        name: String,
+        responsible: String = "",
+        actorId: String = "",
+        actorName: String = ""
+    ): String {
+        val id = UUID.randomUUID().toString()
         val entity = DocumentEntity(
             id = id,
             type = type.name,
@@ -57,148 +67,331 @@ class DocumentRepository(
             closedAt = null,
             docWarehouse = "",
             syncStatus = SyncState.NONE.name,
-            sentAt = null
+            sentAt = null,
+            responsible = responsible
         )
         documentDao.upsertDocument(entity)
+        if (actorName.isNotBlank()) {
+            addAudit(
+                docId = id,
+                action = "DOC_CREATE",
+                employeeId = actorId,
+                employeeName = actorName,
+                payload = mapOf("type" to type.name, "name" to name)
+            )
+        }
         return id
     }
 
-    suspend fun saveItem(documentId: String, item: DocumentItem) {
+    suspend fun saveItem(
+        documentId: String,
+        item: DocumentItem,
+        actorId: String = "",
+        actorName: String = ""
+    ) {
         documentDao.upsertItem(item.toEntity(documentId))
+        if (actorName.isNotBlank()) {
+            documentDao.updateDocumentResponsible(documentId, actorName)
+            addAudit(
+                docId = documentId,
+                action = "ITEM_UPSERT",
+                employeeId = actorId,
+                employeeName = actorName,
+                payload = mapOf(
+                    "itemId" to item.id,
+                    "art" to item.art,
+                    "fromWh" to item.fromWarehouse,
+                    "toWh" to item.toWarehouse,
+                    "fromCell" to item.fromCell,
+                    "toCell" to item.toCell,
+                    "meters" to item.meters
+                )
+            )
+        }
     }
 
-    suspend fun deleteItem(itemId: String) {
+    suspend fun deleteItem(
+        itemId: String,
+        actorId: String = "",
+        actorName: String = ""
+    ) {
+        val item = documentDao.getItemById(itemId)
         documentDao.deleteItemById(itemId)
+        if (item != null && actorName.isNotBlank()) {
+            documentDao.updateDocumentResponsible(item.documentId, actorName)
+            addAudit(
+                docId = item.documentId,
+                action = "ITEM_DELETE",
+                employeeId = actorId,
+                employeeName = actorName,
+                payload = mapOf("itemId" to item.id, "art" to item.art)
+            )
+        }
     }
 
-    suspend fun closeDocument(docId: String) {
-        val doc = documentDao.getDocument(docId) ?: return
-        documentDao.upsertDocument(doc.copy(status = DocumentStatus.CLOSED.name, closedAt = System.currentTimeMillis()))
+    suspend fun closeDocument(docId: String, actorId: String = "", actorName: String = "") {
+        documentDao.updateDocumentStatus(
+            docId = docId,
+            status = DocumentStatus.CLOSED.name,
+            closedAt = System.currentTimeMillis()
+        )
+        if (actorName.isNotBlank()) {
+            documentDao.updateDocumentResponsible(docId, actorName)
+            addAudit(docId, "DOC_CLOSE", actorId, actorName)
+        }
     }
 
-    suspend fun reopenDocument(docId: String) {
-        val doc = documentDao.getDocument(docId) ?: return
-        documentDao.upsertDocument(doc.copy(status = DocumentStatus.ACTIVE.name, closedAt = null))
+    suspend fun reopenDocument(docId: String, actorId: String = "", actorName: String = "") {
+        documentDao.updateDocumentStatus(
+            docId = docId,
+            status = DocumentStatus.ACTIVE.name,
+            closedAt = null
+        )
+        if (actorName.isNotBlank()) {
+            documentDao.updateDocumentResponsible(docId, actorName)
+            addAudit(docId, "DOC_REOPEN", actorId, actorName)
+        }
     }
 
-    suspend fun deleteDocument(docId: String) {
+    suspend fun deleteDocument(docId: String, actorId: String = "", actorName: String = "") {
         database.withTransaction {
+            if (actorName.isNotBlank()) {
+                addAudit(docId, "DOC_DELETE", actorId, actorName)
+            }
             documentDao.deleteDocumentById(docId)
             outboxDao.delete(docId)
         }
     }
 
     suspend fun setDocWarehouse(docId: String, warehouse: String) {
-        val doc = documentDao.getDocument(docId) ?: return
-        documentDao.upsertDocument(doc.copy(docWarehouse = warehouse))
+        documentDao.updateDocumentWarehouse(docId = docId, warehouse = warehouse)
     }
 
-    suspend fun queueSync(docId: String, type: DocumentType) {
-        val doc = documentDao.getDocument(docId) ?: return
-        documentDao.upsertDocument(doc.copy(syncStatus = SyncState.PENDING.name))
-        outboxDao.upsert(
-            OutboxEntity(
+    /**
+     * Закрывает авто-документ (WRITEOFF/STOCKIN/MOVE) и сразу ставит его в очередь синхронизации.
+     * Используется AutoDocumentGenerator — авто-документы не должны ждать ручного "Отправить в 1С".
+     *
+     * Генерирует новый `idempotencyKey` — каждое закрытие документа считается новой
+     * попыткой проводки. Middleware по этому ключу узнает дубль при ретрае сети.
+     */
+    suspend fun closeAndQueueSync(docId: String, type: DocumentType) {
+        database.withTransaction {
+            documentDao.updateDocumentStatus(
                 docId = docId,
-                docType = type.name,
-                attempts = 0,
-                lastError = null,
-                addedAt = System.currentTimeMillis(),
-                lastAttemptAt = null
+                status = DocumentStatus.CLOSED.name,
+                closedAt = System.currentTimeMillis()
             )
-        )
-    }
-
-    suspend fun updateSyncState(docId: String, state: SyncState, lastError: String? = null) {
-        val doc = documentDao.getDocument(docId) ?: return
-        documentDao.upsertDocument(
-            doc.copy(
-                syncStatus = state.name,
-                sentAt = if (state == SyncState.SENT) System.currentTimeMillis() else doc.sentAt
+            documentDao.updateSyncFields(
+                docId = docId,
+                syncStatus = SyncState.PENDING.name,
+                sentAt = null,
+                oneCRef = null
             )
-        )
-        if (state == SyncState.SENT) {
-            outboxDao.delete(docId)
-        } else if (state == SyncState.ERROR) {
-            val existing = outboxDao.getAll().firstOrNull { it.docId == docId }
             outboxDao.upsert(
                 OutboxEntity(
                     docId = docId,
-                    docType = existing?.docType ?: doc.type,
-                    attempts = (existing?.attempts ?: 0) + 1,
-                    lastError = lastError,
-                    addedAt = existing?.addedAt ?: System.currentTimeMillis(),
-                    lastAttemptAt = System.currentTimeMillis()
+                    docType = type.name,
+                    attempts = 0,
+                    lastError = null,
+                    addedAt = System.currentTimeMillis(),
+                    lastAttemptAt = null,
+                    idempotencyKey = newIdempotencyKey(docId)
                 )
             )
+        }
+        // Триггерим OneTimeWork ПОСЛЕ коммита транзакции, чтобы worker увидел запись.
+        syncScheduler?.scheduleImmediate()
+    }
+
+    suspend fun queueSync(docId: String, type: DocumentType) {
+        database.withTransaction {
+            documentDao.updateSyncFields(
+                docId = docId,
+                syncStatus = SyncState.PENDING.name,
+                sentAt = null,
+                oneCRef = null
+            )
+            outboxDao.upsert(
+                OutboxEntity(
+                    docId = docId,
+                    docType = type.name,
+                    attempts = 0,
+                    lastError = null,
+                    addedAt = System.currentTimeMillis(),
+                    lastAttemptAt = null,
+                    idempotencyKey = newIdempotencyKey(docId)
+                )
+            )
+        }
+        syncScheduler?.scheduleImmediate()
+    }
+
+    /**
+     * Ключ идемпотентности = `<docId>:<UUID>`. UUID обеспечивает уникальность между
+     * разными «сеансами» проводки (повторная отправка после cancelInOneC — новый ключ).
+     * docId включён в ключ для удобства отладки на стороне middleware.
+     */
+    private fun newIdempotencyKey(docId: String): String =
+        "$docId:${UUID.randomUUID()}"
+
+    /**
+     * Обновляет состояние синхронизации документа.
+     * При [state] == SENT: очищает очередь отправки и сохраняет [oneCRef] (GUID 1С).
+     * При [state] == ERROR: увеличивает счётчик попыток и сохраняет [lastError].
+     */
+    suspend fun updateSyncState(
+        docId: String,
+        state: SyncState,
+        lastError: String? = null,
+        oneCRef: String? = null
+    ) {
+        val doc = documentDao.getDocument(docId) ?: return
+        database.withTransaction {
+            val sentAt = if (state == SyncState.SENT) System.currentTimeMillis() else doc.sentAt
+            val resolvedRef = if (state == SyncState.SENT && oneCRef != null) oneCRef else doc.oneCRef
+            documentDao.updateSyncFields(
+                docId = docId,
+                syncStatus = state.name,
+                sentAt = sentAt,
+                oneCRef = resolvedRef
+            )
+            if (state == SyncState.SENT) {
+                outboxDao.delete(docId)
+            } else if (state == SyncState.ERROR) {
+                val existing = outboxDao.getByDocId(docId)
+                outboxDao.upsert(
+                    OutboxEntity(
+                        docId = docId,
+                        docType = existing?.docType ?: doc.type,
+                        attempts = (existing?.attempts ?: 0) + 1,
+                        lastError = lastError,
+                        addedAt = existing?.addedAt ?: System.currentTimeMillis(),
+                        lastAttemptAt = System.currentTimeMillis(),
+                        // Ключ идемпотентности СОХРАНЯЕМ между попытками: middleware вернёт
+                        // уже сохранённый oneCRef, если предыдущая попытка успела провести
+                        // документ, но не дождалась ответа.
+                        idempotencyKey = existing?.idempotencyKey?.takeIf { it.isNotBlank() }
+                            ?: newIdempotencyKey(docId)
+                    )
+                )
+            }
         }
     }
 
     suspend fun getDocument(docId: String): WarehouseDocument? = documentDao.getDocumentWithItems(docId)?.toDomain()
 
+    fun observeAudit(docId: String): Flow<List<DocumentAuditRecord>> =
+        auditDao.observeForDocument(docId).map { list -> list.map { it.toDomain() } }
+
+    /** SQL-level check — replaces the previous full-table scan in memory. */
     suspend fun isWarehouseUsed(warehouse: String): Boolean {
         val target = warehouse.trim()
         if (target.isBlank()) return false
-        val docs = documentDao.getAllDocuments()
-        if (docs.any { it.docWarehouse.equals(target, ignoreCase = true) }) {
-            return true
-        }
-        return documentDao.getAllItems()
-            .map { it.toDomain() }
-            .any { item ->
-                item.warehouse.equals(target, ignoreCase = true) ||
-                    item.fromWarehouse.equals(target, ignoreCase = true) ||
-                    item.toWarehouse.equals(target, ignoreCase = true) ||
-                    item.cuts.any { cut -> cut.warehouse.equals(target, ignoreCase = true) }
-            }
+        return documentDao.countDocumentsForWarehouse(target) > 0 ||
+            documentDao.countItemsForWarehouse(target) > 0
     }
 
     suspend fun getPendingOutbox(): List<OutboxEntity> = outboxDao.getAll()
 
     fun observeOutbox(): Flow<List<OutboxEntity>> = outboxDao.observeAll()
 
+    /**
+     * Поток документов, требующих внимания менеджера: исчерпан лимит попыток
+     * автосинхронизации, либо последняя попытка завершилась явной ошибкой.
+     * Используется экраном «Требуют внимания» и индикатором в overflow-меню.
+     */
+    fun observeAttentionOutbox(maxAttempts: Int = MAX_SYNC_ATTEMPTS): Flow<List<OutboxEntity>> =
+        outboxDao.observeAttention(maxAttempts)
+
+    /**
+     * Сбрасывает счётчик попыток синхронизации и возвращает документ в очередь.
+     * `idempotencyKey` НЕ меняется — middleware узнает дубль, если предыдущая
+     * попытка успела провести документ, но не дождалась ответа клиента.
+     *
+     * После сброса автоматически триггерим OneTimeWork — документ уйдёт в 1С
+     * как только появится сеть.
+     */
+    suspend fun resetSyncAttempts(docId: String) {
+        database.withTransaction {
+            outboxDao.resetAttempts(docId)
+            documentDao.updateSyncFields(
+                docId = docId,
+                syncStatus = SyncState.PENDING.name,
+                sentAt = null,
+                oneCRef = documentDao.getDocument(docId)?.oneCRef
+            )
+        }
+        syncScheduler?.scheduleImmediate()
+    }
+
     suspend fun log(message: String) {
         logRepository.log(message)
     }
 
-    private fun DocumentEntity.toDomain(items: List<DocumentItemEntity>): WarehouseDocument =
-        WarehouseDocument(
-            id = id,
-            type = DocumentType.fromName(type),
-            name = name,
-            status = DocumentStatus.valueOf(status),
-            createdAt = createdAt,
-            closedAt = closedAt,
-            docWarehouse = docWarehouse,
-            syncState = SyncState.valueOf(syncStatus),
-            sentAt = sentAt,
-            items = items
-                .sortedByDescending { it.ts }
-                .map { item ->
-                    DocumentItem(
-                        id = item.id,
-                        art = item.art,
-                        uid = item.uid,
-                        charUid = item.charUid,
-                        charName = item.charName,
-                        timestamp = item.ts,
-                        namePrint = item.namePrint,
-                        fullName = item.fullName,
-                        width = item.width,
-                        density = item.density,
-                        brand = item.brand,
-                        composition = item.composition,
-                        images = ru.whstock.app.core.common.JsonCodec.fromJson<List<String>>(item.imagesJson).orEmpty(),
-                        cuts = ru.whstock.app.core.common.JsonCodec.fromJson<List<ru.whstock.app.domain.model.ReceiveCut>>(item.cutsJson).orEmpty(),
-                        fromWarehouse = item.fromWarehouse,
-                        fromCell = item.fromCell,
-                        toWarehouse = item.toWarehouse,
-                        toCell = item.toCell,
-                        warehouse = item.warehouse,
-                        cell = item.cell,
-                        meters = item.meters,
-                        newPrice = item.newPrice,
-                        oldPrice = item.oldPrice
-                    )
-                }
+    private suspend fun addAudit(
+        docId: String,
+        action: String,
+        employeeId: String,
+        employeeName: String,
+        payload: Map<String, Any?> = emptyMap()
+    ) {
+        if (employeeName.isBlank()) return
+        auditDao.upsert(
+            DocumentAuditEntity(
+                id = UUID.randomUUID().toString(),
+                docId = docId,
+                action = action,
+                employeeId = employeeId.ifBlank { "unknown" },
+                employeeName = employeeName,
+                createdAt = System.currentTimeMillis(),
+                payloadJson = JsonCodec.toJson(payload)
+            )
         )
+    }
+
+    /**
+     * Отменяет проведение документа в 1С УНФ через middleware.
+     *
+     * Требует:
+     *   1. Документ должен иметь [WarehouseDocument.oneCRef] — GUID, полученный при проводке.
+     *   2. Middleware должен реализовать POST /cancel-document.
+     *
+     * После успешной отмены:
+     *   - syncStatus сбрасывается в NONE (документ можно отправить повторно)
+     *   - oneCRef очищается (документ больше не проведён)
+     *   - документ возвращается в статус ACTIVE (можно редактировать)
+     *
+     * @return Result.success(Unit) если отмена прошла успешно или сервер вернул 200.
+     *         Result.failure если нет oneCRef, нет связи, или сервер вернул ошибку.
+     */
+    suspend fun cancelInOneC(docId: String): Result<Unit> = runCatching {
+        val doc = documentDao.getDocument(docId) ?: error("Документ не найден")
+        val ref = doc.oneCRef ?: error("Документ не проведён в 1С (нет Ref)")
+        val settings = settingsRepository?.getSettings() ?: error("Настройки недоступны")
+        val api = apiFactory?.create(settings) ?: error("URL сервера не настроен")
+
+        // Cancel — отдельный «сеанс» проводки/отмены, ключ привязан к Ref в 1С,
+        // т.к. отменять один и тот же Ref дважды — корректно (middleware вернёт 200).
+        val cancelKey = "cancel:$ref"
+        val response = api.cancelDocument(
+            idempotencyKey = cancelKey,
+            body = CancelDocumentRequest(docId = docId, oneCRef = ref)
+        )
+        require(response.isSuccessful) { "HTTP ${response.code()}: ${response.body()?.error}" }
+
+        // Сбрасываем состояние: документ снова ACTIVE, не синхронизирован, ref очищен
+        database.withTransaction {
+            documentDao.updateDocumentStatus(
+                docId = doc.id,
+                status = DocumentStatus.ACTIVE.name,
+                closedAt = null
+            )
+            documentDao.updateSyncFields(
+                docId = doc.id,
+                syncStatus = SyncState.NONE.name,
+                sentAt = null,
+                oneCRef = null
+            )
+        }
+    }.onFailure { logRepository.log("cancel in 1C [$docId]: ${it.message}") }
 }

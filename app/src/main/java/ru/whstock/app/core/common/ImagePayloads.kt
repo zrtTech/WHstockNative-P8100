@@ -8,35 +8,94 @@ import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.URL
+import java.util.UUID
 import kotlin.math.max
 
 object ImagePayloads {
     private const val MAX_DIMENSION = 1600
-    private const val JPEG_QUALITY = 85
+    private const val JPEG_QUALITY = 72
+    private const val PHOTOS_DIR = "photos"
 
-    suspend fun uriToDataUrl(context: Context, uri: Uri, cropSquare: Boolean = false): String = withContext(Dispatchers.IO) {
-        val bitmap = decodeBitmapFromUri(context, uri) ?: error("Не удалось открыть изображение")
-        bitmapToDataUrl(bitmap, cropSquare)
-    }
+    /**
+     * Save bitmap to internal storage, return "file://..." path.
+     * Use this instead of bitmapToDataUrl — avoids storing MB of base64 in DB.
+     */
+    suspend fun saveToFile(context: Context, bitmap: Bitmap, cropSquare: Boolean = false): String =
+        withContext(Dispatchers.IO) {
+            val dir = File(context.filesDir, PHOTOS_DIR).also { it.mkdirs() }
+            val file = File(dir, "${UUID.randomUUID()}.jpg")
+            val processed = prepareBitmap(bitmap, cropSquare)
+            file.outputStream().use { out ->
+                processed.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+            }
+            "file://${file.absolutePath}"
+        }
 
-    suspend fun bitmapToDataUrl(bitmap: Bitmap, cropSquare: Boolean = false): String = withContext(Dispatchers.Default) {
-        val processed = prepareBitmap(bitmap, cropSquare)
-        val output = ByteArrayOutputStream()
-        processed.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
-        val payload = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-        "data:image/jpeg;base64,$payload"
-    }
+    /**
+     * Save URI image to internal storage, return "file://..." path.
+     */
+    suspend fun saveToFile(context: Context, uri: Uri, cropSquare: Boolean = false): String =
+        withContext(Dispatchers.IO) {
+            val bitmap = decodeBitmapFromUri(context, uri) ?: error("Не удалось открыть изображение")
+            saveToFile(context, bitmap, cropSquare)
+        }
 
-    suspend fun loadPreviewBitmap(source: String): Bitmap? = withContext(Dispatchers.IO) {
+    /**
+     * Read a file:// photo and encode it as base64 for API upload.
+     * Falls back to parsing data: URLs for backward compatibility.
+     */
+    suspend fun toBase64ForUpload(source: String): String? = withContext(Dispatchers.IO) {
         when {
-            source.startsWith("data:image", ignoreCase = true) -> decodeDataUrlBitmap(source)
-            source.startsWith("http://", ignoreCase = true) || source.startsWith("https://", ignoreCase = true) ->
-                runCatching { URL(source).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
-
+            source.startsWith("file://") -> {
+                val file = File(source.removePrefix("file://"))
+                if (file.exists()) Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) else null
+            }
+            source.startsWith("data:image", ignoreCase = true) ->
+                source.substringAfter(',').ifBlank { null }
             else -> null
         }
     }
+
+    /**
+     * Delete a locally stored photo file (call after successful upload).
+     */
+    fun deleteLocalFile(source: String) {
+        if (source.startsWith("file://")) {
+            File(source.removePrefix("file://")).delete()
+        }
+    }
+
+    /** Load bitmap for display from any source: file://, http://, https://, data: */
+    suspend fun loadPreviewBitmap(source: String): Bitmap? = withContext(Dispatchers.IO) {
+        when {
+            source.startsWith("file://") -> {
+                val file = File(source.removePrefix("file://"))
+                if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+            }
+            source.startsWith("data:image", ignoreCase = true) -> decodeDataUrlBitmap(source)
+            source.startsWith("http://", ignoreCase = true) || source.startsWith("https://", ignoreCase = true) ->
+                runCatching { URL(source).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
+            else -> null
+        }
+    }
+
+    // Keep for backward compatibility (used by backup/restore and legacy paths)
+    suspend fun bitmapToDataUrl(bitmap: Bitmap, cropSquare: Boolean = false): String =
+        withContext(Dispatchers.Default) {
+            val processed = prepareBitmap(bitmap, cropSquare)
+            val output = ByteArrayOutputStream()
+            processed.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+            val payload = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+            "data:image/jpeg;base64,$payload"
+        }
+
+    suspend fun uriToDataUrl(context: Context, uri: Uri, cropSquare: Boolean = false): String =
+        withContext(Dispatchers.IO) {
+            val bitmap = decodeBitmapFromUri(context, uri) ?: error("Не удалось открыть изображение")
+            bitmapToDataUrl(bitmap, cropSquare)
+        }
 
     private fun decodeBitmapFromUri(context: Context, uri: Uri): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

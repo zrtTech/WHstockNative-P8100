@@ -5,10 +5,12 @@ import ru.whstock.app.core.common.WarehouseNames
 import ru.whstock.app.data.api.CharacteristicDto
 import ru.whstock.app.data.api.ProductDto
 import ru.whstock.app.data.api.StockRowDto
+import ru.whstock.app.data.db.DocumentAuditEntity
 import ru.whstock.app.data.db.DocumentEntity
 import ru.whstock.app.data.db.DocumentItemEntity
 import ru.whstock.app.data.db.DocumentWithItems
 import ru.whstock.app.data.db.ProductCacheEntity
+import ru.whstock.app.domain.model.DocumentAuditRecord
 import ru.whstock.app.domain.model.DocumentItem
 import ru.whstock.app.domain.model.DocumentStatus
 import ru.whstock.app.domain.model.DocumentType
@@ -114,6 +116,9 @@ fun DocumentWithItems.toDomain(): WarehouseDocument = WarehouseDocument(
     docWarehouse = document.docWarehouse,
     syncState = SyncState.valueOf(document.syncStatus),
     sentAt = document.sentAt,
+    notes = document.notes,
+    responsible = document.responsible,
+    oneCRef = document.oneCRef,
     items = items.sortedByDescending { it.ts }.map { it.toDomain() }
 )
 
@@ -140,7 +145,13 @@ fun DocumentItemEntity.toDomain(): DocumentItem = DocumentItem(
     cell = cell,
     meters = meters,
     newPrice = newPrice,
-    oldPrice = oldPrice
+    oldPrice = oldPrice,
+    priceDocCurrency = priceDocCurrency,
+    priceFxRate = priceFxRate,
+    priceRubSnapshot = priceRubSnapshot,
+    priceUeSnapshot = priceUeSnapshot,
+    priceOldRubSnapshot = priceOldRubSnapshot,
+    priceOldUeSnapshot = priceOldUeSnapshot
 )
 
 fun WarehouseDocument.toEntity(): DocumentEntity = DocumentEntity(
@@ -152,7 +163,10 @@ fun WarehouseDocument.toEntity(): DocumentEntity = DocumentEntity(
     closedAt = closedAt,
     docWarehouse = docWarehouse,
     syncStatus = syncState.name,
-    sentAt = sentAt
+    sentAt = sentAt,
+    notes = notes,
+    responsible = responsible,
+    oneCRef = oneCRef
 )
 
 fun DocumentItem.toEntity(documentId: String): DocumentItemEntity = DocumentItemEntity(
@@ -179,5 +193,21 @@ fun DocumentItem.toEntity(documentId: String): DocumentItemEntity = DocumentItem
     cell = cell,
     meters = meters,
     newPrice = newPrice,
-    oldPrice = oldPrice
+    oldPrice = oldPrice,
+    priceDocCurrency = priceDocCurrency,
+    priceFxRate = priceFxRate,
+    priceRubSnapshot = priceRubSnapshot,
+    priceUeSnapshot = priceUeSnapshot,
+    priceOldRubSnapshot = priceOldRubSnapshot,
+    priceOldUeSnapshot = priceOldUeSnapshot
+)
+
+fun DocumentAuditEntity.toDomain(): DocumentAuditRecord = DocumentAuditRecord(
+    id = id,
+    docId = docId,
+    action = action,
+    employeeId = employeeId,
+    employeeName = employeeName,
+    createdAt = createdAt,
+    payloadJson = payloadJson
 )

@@ -1,15 +1,117 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">WHstock Native</string>
+
+    <!-- Киоск -->
     <string name="kiosk_title">Складской терминал</string>
-    <string name="kiosk_subtitle">Сканируйте товар или откройте поиск</string>
+    <string name="kiosk_subtitle">Поднесите штрихкод к сканеру</string>
     <string name="scan_hint">Ожидание сканирования</string>
-    <string name="manual_search">Поиск товара</string>
-    <string name="manager_login">Вход персонала</string>
+    <string name="manual_search">Найти по артикулу</string>
+    <string name="kiosk_paste_from_clipboard">Из буфера</string>
+    <string name="kiosk_clipboard_empty">Буфер пуст или недоступен</string>
+    <string name="manager_login">Войти как менеджер</string>
+
+    <!-- Общие действия -->
     <string name="logout">Выход</string>
     <string name="save">Сохранить</string>
     <string name="cancel">Отмена</string>
     <string name="close">Закрыть</string>
-    <string name="sync_1c">Отправить в 1С</string>
     <string name="settings">Настройки</string>
+
+    <!-- Документы — кнопки -->
+    <string name="btn_close_document">Закрыть документ</string>
+    <string name="btn_reopen_document">Открыть снова</string>
+    <string name="btn_send_to_1c">Отправить в 1С</string>
+    <string name="btn_sending">Отправка…</string>
+    <string name="btn_save_item">Добавить в документ</string>
+    <string name="btn_find">Найти</string>
+    <string name="btn_add_cut">Добавить отрез</string>
+    <string name="btn_create_document">Создать документ</string>
+    <string name="btn_writeoff_all">Списать всё</string>
+
+    <!-- Диалог удаления документа -->
+    <string name="dialog_delete_doc_title">Удалить документ?</string>
+    <string name="dialog_delete_doc_message">Все строки будут удалены. Это действие нельзя отменить.</string>
+    <string name="btn_delete_confirm">Удалить</string>
+    <string name="btn_keep">Оставить</string>
+
+    <!-- Диалог удаления строки (Snackbar) -->
+    <string name="snackbar_item_deleted">Строка удалена</string>
+    <string name="snackbar_undo">Отменить</string>
+
+    <!-- Пустые состояния -->
+    <string name="empty_documents">Документов нет.\nНажмите «Создать документ» чтобы начать.</string>
+    <string name="empty_documents_by_type">Нет документов типа «%1$s».\nНажмите «Создать документ», чтобы начать.</string>
+    <string name="empty_items">Отсканируйте или введите артикул товара выше.</string>
+    <string name="documents_section_chip">Раздел</string>
+    <string name="documents_section_summary">Активных: %1$d • Завершённых: %2$d</string>
+    <string name="backup_integrity_warning_title">Проверка резервной копии</string>
+    <string name="backup_integrity_warning_message">В копии есть документы (%1$d), но строк документов слишком мало (%2$d). Продолжить импорт?</string>
+    <string name="backup_import_result">Импорт завершён. Документов: %1$d, строк: %2$d</string>
+
+    <!-- Статусы синхронизации -->
+    <string name="sync_none">Не отправлено</string>
+    <string name="sync_pending">Ожидает отправки</string>
+    <string name="sync_sent">✓ Проведено в 1С</string>
+    <string name="sync_error">✗ Ошибка отправки</string>
+
+    <!-- Статусы документа -->
+    <string name="doc_status_active">Открыт</string>
+    <string name="doc_status_closed">Закрыт</string>
+
+    <!-- Ошибки -->
+    <string name="error_product_not_found">Товар не найден. Проверьте артикул или штрихкод.</string>
+    <string name="error_no_server">Нет связи с сервером.</string>
+    <string name="error_print_failed">Не удалось отправить на принтер.</string>
+    <string name="error_select_warehouse">Выберите склад</string>
+    <string name="error_enter_meters">Введите метраж</string>
+
+    <!-- Успех -->
+    <string name="success_label_sent">Этикетка отправлена на печать</string>
+    <string name="success_hanger_sent">Ценник-вешалка отправлен на печать</string>
+    <string name="success_sent_to_1c">Документ отправлен в 1С</string>
+
+    <!-- Поля ввода — подсказки -->
+    <string name="hint_article">Артикул или штрихкод</string>
+    <string name="hint_search_documents">Название, дата или артикул</string>
+    <string name="hint_document_name">Название документа</string>
+    <string name="hint_current_price_rub">Текущая цена, ₽</string>
+    <string name="hint_new_price_rub">Новая цена, ₽</string>
+    <string name="hint_onec_accounting_currency">Код валюты учёта в 1С (У.Е.)</string>
+    <string name="hint_rub_per_accounting_unit">Курс: руб за 1 ед. учёта (&gt; 0)</string>
+    <string name="hint_log_doc_id_filter">Фильтр по docId в тексте лога</string>
+    <string name="print_server_only_title">Печать</string>
+    <string name="print_server_only_message">Все этикетки, ценники, вешалки и A4 отправляются только на принтеры через сервер приложения.</string>
+    <string name="hint_warehouse_from">Откуда (склад)</string>
+    <string name="hint_warehouse_to">Куда (склад)</string>
+    <string name="hint_cell_from">Ячейка (откуда)</string>
+    <string name="hint_cell_to">Ячейка (куда)</string>
+    <string name="hint_meters">Метраж, например 12.5</string>
+    <string name="hint_new_price">Новая цена, ₽</string>
+    <string name="hint_warehouse_select">Выберите склад</string>
+
+    <!-- Печать -->
+    <string name="btn_print_label">ПЕЧАТЬ ЭТИКЕТКИ</string>
+    <string name="btn_print_hanger">Ценник-вешалка (менеджер)</string>
+    <string name="btn_print_sending">Отправка на принтер…</string>
+
+    <!-- Режим менеджера -->
+    <string name="btn_manager_mode">Войти как менеджер</string>
+    <string name="btn_exit_manager_mode">Завершить сеанс менеджера</string>
+    <string name="btn_save_changes">Сохранить изменения</string>
+    <string name="btn_bulk_edit">Массовое редактирование</string>
+
+    <!-- A4 -->
+    <string name="a4_collect_mode">Список для A4</string>
+    <string name="a4_open">Открыть список A4</string>
+    <string name="a4_buffer_count">Буфер: %1$d/10</string>
+
+    <!-- Автозакрытие киоска -->
+    <string name="autoclose_message">Возврат к киоску через %1$d сек.</string>
+    <string name="btn_keep_open">Не закрывать</string>
+
+    <!-- Синхронизация -->
+    <string name="sync_1c">Отправить в 1С</string>
+    <string name="pending_changes_warning">Изменения ещё не отправлены в 1С</string>
+    <string name="document_editor_title">Документ</string>
 </resources>

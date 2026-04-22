@@ -7,18 +7,24 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
+import ru.whstock.app.R
+import ru.whstock.app.databinding.DialogCreateDocumentBinding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import ru.whstock.app.core.common.setSafeOnClickListener
 import ru.whstock.app.MainActivity
 import ru.whstock.app.core.scanner.ScanConsumer
 import ru.whstock.app.databinding.FragmentDocumentListBinding
@@ -36,7 +42,9 @@ class DocumentListFragment : Fragment(), ScanConsumer {
     private val viewModel by viewModels<DocumentListViewModel> { DocumentListViewModel.factory(appContainer) }
     private lateinit var adapter: DocumentAdapter
     private val dateFormat = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
-    private var allDocuments: List<WarehouseDocument> = emptyList()
+    private var createDocumentDialog: AlertDialog? = null
+    private var managerSearchDialog: AlertDialog? = null
+    private var managerSearchInFlight = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,20 +60,33 @@ class DocumentListFragment : Fragment(), ScanConsumer {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         adapter = DocumentAdapter { document ->
-            (requireActivity() as MainActivity).openDocumentEditor(document.id)
+            (requireActivity() as MainActivity).openDocumentEditor(
+                documentId = document.id,
+                documentName = document.name,
+                documentType = document.type
+            )
         }
         binding.list.layoutManager = LinearLayoutManager(requireContext())
         binding.list.adapter = adapter
 
-        binding.createButton.setOnClickListener { showCreateDocumentDialog() }
-        binding.managerSearchButton.setOnClickListener { showManagerProductSearchDialog() }
-        binding.searchInput.doAfterTextChanged { renderDocuments() }
+        binding.createButton.setSafeOnClickListener { showCreateDocumentDialog() }
+        binding.managerSearchButton.setSafeOnClickListener { showManagerProductSearchDialog() }
 
+        // Delegate search to ViewModel — filtering runs off main thread via flowOn(Dispatchers.Default)
+        binding.searchInput.doAfterTextChanged { text ->
+            viewModel.setSearchQuery(text?.toString().orEmpty())
+        }
+
+        // Single collector — ViewModel emits pre-filtered list
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.documents.collect { docs ->
-                allDocuments = docs
-                renderDocuments()
-            }
+            viewModel.documents.collect { docs -> renderDocuments(docs) }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        _binding?.searchInput?.post {
+            _binding?.searchInput?.requestFocus()
         }
     }
 
@@ -76,61 +97,122 @@ class DocumentListFragment : Fragment(), ScanConsumer {
                 mainViewModel.openProduct(it)
                 (requireActivity() as MainActivity).openProductCard()
             }.onFailure {
-                Toast.makeText(requireContext(), it.message ?: "Товар не найден", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), it.message ?: getString(R.string.error_product_not_found), Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    private fun renderDocuments() {
-        val query = binding.searchInput.text?.toString()?.trim().orEmpty().lowercase()
-        val filtered = if (query.isBlank()) {
-            allDocuments
-        } else {
-            allDocuments.filter { document ->
-                document.name.lowercase().contains(query) ||
-                    dateFormat.format(Date(document.createdAt)).contains(query) ||
-                    document.items.any { item -> item.art.lowercase().contains(query) }
-            }
+    private fun renderDocuments(docs: List<WarehouseDocument>) {
+        val currentType = viewModel.type.value
+        val activeCount = docs.count { it.status.name == "ACTIVE" }
+        val closedCount = docs.size - activeCount
+
+        // Chip: показывает название раздела + иконку (не «Раздел», а «Приёмка», «Списание»…)
+        val white = ContextCompat.getColor(requireContext(), android.R.color.white)
+        binding.sectionChip.text = currentType.title
+        binding.sectionChip.setChipBackgroundColorResource(getSectionColor(currentType))
+        binding.sectionChip.setTextColor(white)
+        binding.sectionChip.chipIcon = ContextCompat.getDrawable(requireContext(), sectionIcon(currentType))
+        binding.sectionChip.chipIconTint = android.content.res.ColorStateList.valueOf(white)
+
+        // Шапка карточки: лёгкий тинт контейнерным цветом раздела
+        binding.headerCard?.setCardBackgroundColor(
+            ContextCompat.getColor(requireContext(), sectionContainer(currentType))
+        )
+
+        binding.sectionTitle.text = currentType.title
+        binding.summaryText.text = getString(R.string.documents_section_summary, activeCount, closedCount)
+        adapter.submitList(docs)
+        binding.emptyView.visibility = if (docs.isEmpty()) View.VISIBLE else View.GONE
+        if (docs.isEmpty()) {
+            binding.emptyView.text = getString(R.string.empty_documents_by_type, currentType.title)
         }
-        val activeCount = filtered.count { it.status.name == "ACTIVE" }
-        val closedCount = filtered.size - activeCount
-        binding.summaryText.text = "Активных: $activeCount • Завершённых: $closedCount"
-        adapter.submitList(filtered)
-        binding.emptyView.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun getSectionColor(type: DocumentType): Int = when (type) {
+        DocumentType.RECEIVE  -> R.color.secondary
+        DocumentType.MOVE     -> R.color.warning
+        DocumentType.WRITEOFF -> R.color.danger
+        DocumentType.STOCKIN  -> R.color.primary
+        DocumentType.PRICE    -> R.color.success
+    }
+
+    private fun sectionIcon(type: DocumentType): Int = when (type) {
+        DocumentType.RECEIVE  -> R.drawable.ic_nav_receive
+        DocumentType.MOVE     -> R.drawable.ic_nav_move
+        DocumentType.WRITEOFF -> R.drawable.ic_nav_writeoff
+        DocumentType.STOCKIN  -> R.drawable.ic_nav_stockin
+        DocumentType.PRICE    -> R.drawable.ic_nav_price
+    }
+
+    private fun sectionContainer(type: DocumentType): Int = when (type) {
+        DocumentType.RECEIVE  -> R.color.secondary_container
+        DocumentType.MOVE     -> R.color.warning_surface
+        DocumentType.WRITEOFF -> R.color.danger_container
+        DocumentType.STOCKIN  -> R.color.primary_container
+        DocumentType.PRICE    -> R.color.success_container
     }
 
     private fun showCreateDocumentDialog() {
-        val input = EditText(requireContext()).apply {
-            hint = "Название документа"
-            inputType = InputType.TYPE_CLASS_TEXT
-            setText("${viewModel.type.value.title} ${dateFormat.format(Date())}")
-        }
-        MaterialAlertDialogBuilder(requireContext())
+        if (createDocumentDialog?.isShowing == true) return
+        val type = viewModel.type.value
+        val dialogBinding = DialogCreateDocumentBinding.inflate(layoutInflater)
+
+        // Chip: цвет и иконка соответствуют разделу
+        val white = ContextCompat.getColor(requireContext(), android.R.color.white)
+        dialogBinding.typeChip.text = type.title
+        dialogBinding.typeChip.setChipBackgroundColorResource(getSectionColor(type))
+        dialogBinding.typeChip.setTextColor(white)
+        dialogBinding.typeChip.chipIcon = ContextCompat.getDrawable(requireContext(), sectionIcon(type))
+        dialogBinding.typeChip.chipIconTint = android.content.res.ColorStateList.valueOf(white)
+
+        // Предзаполняем название и выделяем текст для быстрой замены
+        val defaultName = "${type.title} ${dateFormat.format(Date())}"
+        dialogBinding.docNameInput.setText(defaultName)
+        dialogBinding.docNameInput.post { dialogBinding.docNameInput.selectAll() }
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Новый документ")
-            .setView(input)
+            .setView(dialogBinding.root)
             .setPositiveButton("Создать") { _, _ ->
-                val name = input.text.toString().trim()
+                val name = dialogBinding.docNameInput.text.toString().trim()
                 if (name.isNotBlank()) {
                     viewModel.createDocument(name) { id ->
-                        (requireActivity() as MainActivity).openDocumentEditor(id)
+                        (requireActivity() as MainActivity).openDocumentEditor(
+                            documentId = id,
+                            documentName = name,
+                            documentType = type
+                        )
                     }
                 }
             }
             .setNegativeButton("Отмена", null)
             .show()
+        createDocumentDialog = dialog
+        dialog.setOnDismissListener { createDocumentDialog = null }
+
+        // Открываем клавиатуру сразу — поле уже выделено
+        dialogBinding.docNameInput.requestFocus()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
     }
 
     private fun showManagerProductSearchDialog() {
+        if (managerSearchDialog?.isShowing == true) return
         val input = EditText(requireContext()).apply {
             hint = "Артикул или штрихкод"
             inputType = InputType.TYPE_CLASS_TEXT
         }
-        MaterialAlertDialogBuilder(requireContext())
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Поиск товара")
             .setView(input)
             .setPositiveButton("Найти") { _, _ ->
+                if (managerSearchInFlight) return@setPositiveButton
                 val value = input.text.toString().trim()
                 if (value.isBlank()) return@setPositiveButton
+                managerSearchInFlight = true
+                val positiveButton = managerSearchDialog?.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE) as? MaterialButton
+                positiveButton?.isEnabled = false
+                positiveButton?.text = "Поиск..."
                 lifecycleScope.launch {
                     val result = appContainer.productRepository.searchProductByCode(
                         value,
@@ -140,12 +222,20 @@ class DocumentListFragment : Fragment(), ScanConsumer {
                         mainViewModel.openProduct(it)
                         (requireActivity() as MainActivity).openProductCard()
                     }.onFailure {
-                        Toast.makeText(requireContext(), it.message ?: "Товар не найден", Toast.LENGTH_LONG).show()
+                        Toast.makeText(requireContext(), it.message ?: getString(R.string.error_product_not_found), Toast.LENGTH_LONG).show()
                     }
+                    managerSearchInFlight = false
+                    positiveButton?.isEnabled = true
+                    positiveButton?.text = "Найти"
                 }
             }
             .setNegativeButton("Отмена", null)
             .show()
+        managerSearchDialog = dialog
+        dialog.setOnDismissListener {
+            managerSearchDialog = null
+            managerSearchInFlight = false
+        }
     }
 
     override fun onDestroyView() {

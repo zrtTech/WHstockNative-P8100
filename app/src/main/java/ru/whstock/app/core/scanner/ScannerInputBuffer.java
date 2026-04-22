@@ -16,6 +16,9 @@ public final class ScannerInputBuffer {
     private long timeoutMs = DEFAULT_TIMEOUT_MS;
     private int minLength = DEFAULT_MIN_LENGTH;
     private long lastInputAt = 0L;
+    private boolean treatNumpadEnter = true;
+    private boolean treatCrChar = true;
+    private boolean treatEscapeSuffix = false;
 
     public ScannerInputBuffer(Listener listener) {
         this.listener = listener;
@@ -27,6 +30,18 @@ public final class ScannerInputBuffer {
 
     public void setMinLength(int minLength) {
         this.minLength = minLength;
+    }
+
+    public void setTreatNumpadEnter(boolean treatNumpadEnter) {
+        this.treatNumpadEnter = treatNumpadEnter;
+    }
+
+    public void setTreatCrChar(boolean treatCrChar) {
+        this.treatCrChar = treatCrChar;
+    }
+
+    public void setTreatEscapeSuffix(boolean treatEscapeSuffix) {
+        this.treatEscapeSuffix = treatEscapeSuffix;
     }
 
     public boolean onKeyEvent(KeyEvent event) {
@@ -45,6 +60,16 @@ public final class ScannerInputBuffer {
             submit();
             return true;
         }
+        if (treatNumpadEnter && keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            submit();
+            return true;
+        }
+        if (treatEscapeSuffix && keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (buffer.length() > 0) {
+                submit();
+                return true;
+            }
+        }
         if (keyCode == KeyEvent.KEYCODE_DEL) {
             if (buffer.length() > 0) {
                 buffer.deleteCharAt(buffer.length() - 1);
@@ -53,6 +78,10 @@ public final class ScannerInputBuffer {
         }
 
         final char value = (char) event.getUnicodeChar();
+        if (treatCrChar && value == '\r') {
+            submit();
+            return true;
+        }
         if (!Character.isISOControl(value) && value != 0) {
             buffer.append(value);
             return true;

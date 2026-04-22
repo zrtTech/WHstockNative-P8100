@@ -20,4 +20,27 @@
     <color name="divider_dark">#CBD5E1</color>
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
+
+    <!-- Выбранное состояние (StockRowAdapter, списки) -->
+    <color name="selected_surface">#1A2196F3</color>
+    <color name="selected_text">#1565C0</color>
+
+    <!-- Карточка менеджера -->
+    <color name="manager_surface">#EDF6FF</color>
+
+    <!-- Контейнерные цвета по типу раздела (светлые фоны для шапки списка документов) -->
+    <color name="danger_container">#FFE4E4</color>
+    <color name="success_container">#DCFCE7</color>
+
+    <!-- Киоск — поверхности и текст на тёмном фоне -->
+    <color name="kiosk_surface_overlay">#18FFFFFF</color>
+    <color name="kiosk_surface_light">#F0F8FF</color>
+    <color name="kiosk_stroke">#33FFFFFF</color>
+    <color name="kiosk_stroke_soft">#22FFFFFF</color>
+    <color name="kiosk_stroke_a4">#22AADDFF</color>
+    <color name="kiosk_text_muted">#B8C8DE</color>
+    <color name="kiosk_text_subtle">#99B8C8DE</color>
+    <color name="kiosk_text_login">#5599BB</color>
+    <color name="kiosk_scan_accent">#57E1FF</color>
+    <color name="kiosk_scan_accent_muted">#AA57E1FF</color>
 </resources>

@@ -6,6 +6,40 @@
     android:orientation="vertical"
     android:background="@color/surface_alt">
 
+    <!-- ── Шапка: кнопка «Назад» + заголовок.
+         Видна всегда — на телефоне дублирует тулбар, на планшете это единственная навигация. ── -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="@color/surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:elevation="2dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/settings_back_button"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:minWidth="56dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="4dp"
+            android:text="← Назад"
+            android:textColor="@color/primary"
+            android:textSize="15sp"
+            android:contentDescription="Закрыть настройки" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/settings"
+            android:textColor="@color/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
     <!-- ── Горизонтальный TabLayout (как 5 вкладок в web-версии настроек) ── -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/settings_tabs"
@@ -159,6 +193,90 @@
                         android:layout_marginTop="8dp"
                         android:text="Сменить пароль менеджера" />
 
+                    <!-- ── 1С УНФ обязательные поля ── -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:text="Обязательные поля 1С УНФ"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Нажмите кнопку ниже — данные загрузятся из 1С автоматически. Если нет связи — введите вручную."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/sync_onec_references_button"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Загрузить справочники из 1С" />
+
+                    <EditText
+                        android:id="@+id/onec_organization_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:hint="Организация (имя или GUID из 1С)"
+                        android:inputType="textCapWords"
+                        android:singleLine="true" />
+
+                    <!-- Поставщик удалён: Приёмка → Оприходование запасов, поставщик не нужен -->
+
+                    <EditText
+                        android:id="@+id/onec_writeoff_reason_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="Статья списания (для Списания)"
+                        android:inputType="textCapWords"
+                        android:singleLine="true" />
+
+                    <EditText
+                        android:id="@+id/onec_price_type_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="Вид цены (для Установки цен)"
+                        android:inputType="textCapWords"
+                        android:singleLine="true" />
+
+                    <EditText
+                        android:id="@+id/onec_uom_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="Единица измерения (по умолчанию: м)"
+                        android:inputType="textCapWords"
+                        android:singleLine="true" />
+
+                    <EditText
+                        android:id="@+id/onec_accounting_currency_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="@string/hint_onec_accounting_currency"
+                        android:inputType="textCapCharacters"
+                        android:singleLine="true" />
+
+                    <EditText
+                        android:id="@+id/rub_per_accounting_unit_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="@string/hint_rub_per_accounting_unit"
+                        android:inputType="numberDecimal"
+                        android:singleLine="true" />
+
+                    <!-- Договор удалён вместе с поставщиком -->
+
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -236,28 +354,12 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
-                    <LinearLayout
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/sync_warehouses_button"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/sync_warehouses_button"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:layout_weight="1"
-                            android:text="Загрузить склады" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/sync_cells_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Загрузить ячейки" />
-                    </LinearLayout>
+                        android:text="Синхронизировать склады и ячейки" />
 
                     <!-- Разделитель секции -->
                     <View
@@ -295,13 +397,23 @@
                         android:layout_height="wrap_content"
                         android:hint="Наименование для печати по умолчанию" />
 
-                    <EditText
-                        android:id="@+id/known_cells_input"
+                    <TextView
+                        android:id="@+id/sync_warehouses_status"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="top"
-                        android:hint="Ячейки, по одной на строку"
-                        android:minLines="4" />
+                        android:layout_marginTop="12dp"
+                        android:text="Склады: не синхронизированы"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/sync_cells_status"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Ячейки: не синхронизированы"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
 
                     <CheckBox
                         android:id="@+id/allow_new_cells_check"
@@ -370,15 +482,23 @@
                         android:textSize="20sp"
                         android:textStyle="bold" />
 
-                    <AutoCompleteTextView
-                        android:id="@+id/print_method_input"
+                    <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:drawableEnd="@android:drawable/arrow_down_float"
-                        android:drawablePadding="6dp"
-                        android:hint="Метод печати"
-                        android:singleLine="true" />
+                        android:text="@string/print_server_only_title"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/print_server_only_banner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/print_server_only_message"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/rawbt_hint"
@@ -445,7 +565,8 @@
                         android:id="@+id/printnode_group"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical">
+                        android:orientation="vertical"
+                        android:visibility="gone">
 
                         <EditText
                             android:id="@+id/printnode_key_input"
@@ -562,6 +683,81 @@
                         android:layout_height="wrap_content"
                         android:text="Оффлайн demo" />
 
+                    <CheckBox
+                        android:id="@+id/scan_sound_check"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="Звук при сканировании" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Сканер (HID / буфер / USB-serial)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <EditText
+                        android:id="@+id/scan_buffer_timeout_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:hint="Пауза скана, мс (100–3000)"
+                        android:inputType="number"
+                        android:singleLine="true" />
+
+                    <EditText
+                        android:id="@+id/scan_min_length_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:hint="Мин. длина кода (1–64)"
+                        android:inputType="number"
+                        android:singleLine="true" />
+
+                    <CheckBox
+                        android:id="@+id/scan_numpad_enter_check"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="Завершать скан по NumPad Enter" />
+
+                    <CheckBox
+                        android:id="@+id/scan_cr_char_check"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="Завершать скан по символу CR (\\r)" />
+
+                    <CheckBox
+                        android:id="@+id/scan_escape_suffix_check"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Завершать скан по Escape (если буфер не пуст)" />
+
+                    <CheckBox
+                        android:id="@+id/scan_clipboard_on_focus_check"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Киоск: при фокусе окна читать штрихкод из буфера обмена" />
+
+                    <CheckBox
+                        android:id="@+id/scan_serial_enabled_check"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="USB-serial сканер (CDC, первое устройство)" />
+
+                    <EditText
+                        android:id="@+id/scan_serial_baud_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:hint="Скорость USB-serial (baud)"
+                        android:inputType="number"
+                        android:singleLine="true" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/server_sync_button"
                         style="@style/Widget.Material3.Button.OutlinedButton"
@@ -665,6 +861,15 @@
                         android:drawableEnd="@android:drawable/arrow_down_float"
                         android:drawablePadding="6dp"
                         android:hint="Фильтр по дате"
+                        android:singleLine="true" />
+
+                    <EditText
+                        android:id="@+id/log_doc_id_filter"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:hint="@string/hint_log_doc_id_filter"
+                        android:inputType="text"
                         android:singleLine="true" />
 
                     <LinearLayout

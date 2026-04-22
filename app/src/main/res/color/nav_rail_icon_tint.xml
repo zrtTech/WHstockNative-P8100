@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Tint selector для иконок Navigation Rail.
+    Активная иконка — белая (высокий контраст на цветном индикаторе-pill).
+    Неактивные иконки — text_secondary (серый).
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@android:color/white" android:state_checked="true" />
+    <item android:color="@color/text_secondary" />
+</selector>

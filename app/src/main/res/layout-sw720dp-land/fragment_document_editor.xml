@@ -25,9 +25,26 @@
             android:orientation="vertical"
             android:padding="10dp">
 
+            <com.google.android.material.chip.Chip
+                android:id="@+id/doc_type_chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="0dp"
+                android:minHeight="40dp"
+                android:text="Приёмка"
+                android:textAllCaps="true"
+                android:textColor="@android:color/white"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:chipBackgroundColor="@color/secondary"
+                app:chipCornerRadius="20dp"
+                app:chipMinHeight="40dp"
+                app:ensureMinTouchTargetSize="false" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -95,6 +112,16 @@
                         android:text="В 1С" />
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/cancel_1c_button"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:minHeight="36dp"
+                        android:text="Отменить в 1С"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/delete_doc_button"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
@@ -114,6 +141,15 @@
                 android:layout_marginTop="2dp"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/doc_meta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/closed_doc_notice"
@@ -512,6 +548,27 @@
 
                                 </LinearLayout>
 
+                                <!-- MOVE: подсказка пока товар не найден -->
+                                <LinearLayout
+                                    android:id="@+id/move_locked_hint"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:background="@drawable/bg_surface_card"
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal"
+                                    android:padding="12dp"
+                                    android:visibility="gone">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="Найдите товар по артикулу — после этого появятся поля склада-отправителя и склада-получателя"
+                                        android:textColor="@color/text_secondary"
+                                        android:textSize="12sp" />
+
+                                </LinearLayout>
+
                                 <!-- MOVE group -->
                                 <LinearLayout
                                     android:id="@+id/move_group"
@@ -676,16 +733,25 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:enabled="false"
-                                        android:hint="Текущая цена" />
+                                        android:hint="@string/hint_current_price_rub" />
 
                                     <EditText
                                         android:id="@+id/new_price_input"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="6dp"
-                                        android:hint="Новая цена"
+                                        android:hint="@string/hint_new_price_rub"
                                         android:inputType="numberDecimal"
                                         android:singleLine="true" />
+
+                                    <TextView
+                                        android:id="@+id/price_ue_hint"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="6dp"
+                                        android:textColor="@color/text_secondary"
+                                        android:textSize="13sp"
+                                        android:visibility="gone" />
 
                                 </LinearLayout>
 
