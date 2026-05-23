@@ -1,7 +1,9 @@
 package ru.whstock.app.ui.adapter
 
+import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
@@ -50,6 +52,17 @@ class DocumentAdapter(
                 return SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
             }
         }
+
+        private fun TextView.applyBadge(backgroundColorRes: Int, textColorRes: Int) {
+            val density = resources.displayMetrics.density
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 10f * density
+                setColor(ContextCompat.getColor(context, backgroundColorRes))
+            }
+            setTextColor(ContextCompat.getColor(context, textColorRes))
+            setPadding((9f * density).toInt(), (4f * density).toInt(), (9f * density).toInt(), (4f * density).toInt())
+        }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): DocumentViewHolder {
@@ -69,15 +82,15 @@ class DocumentAdapter(
 
             // ── Document type label (color-coded by type) ──────────────
             val typeName = item.type.title
-            val typeColor = when (item.type) {
-                DocumentType.RECEIVE -> R.color.secondary
-                DocumentType.MOVE -> R.color.warning
-                DocumentType.WRITEOFF -> R.color.danger
-                DocumentType.STOCKIN -> R.color.primary
-                DocumentType.PRICE -> R.color.success
+            val (typeColor, typeContainer) = when (item.type) {
+                DocumentType.RECEIVE -> R.color.secondary to R.color.secondary_container
+                DocumentType.MOVE -> R.color.warning to R.color.warning_surface
+                DocumentType.WRITEOFF -> R.color.danger to R.color.danger_container
+                DocumentType.STOCKIN -> R.color.primary to R.color.primary_container
+                DocumentType.PRICE -> R.color.success to R.color.success_container
             }
             binding.typeLabel.text = typeName
-            binding.typeLabel.setTextColor(ContextCompat.getColor(context, typeColor))
+            binding.typeLabel.applyBadge(typeContainer, typeColor)
 
             // ── Document name ──────────────────────────────────────────
             binding.title.text = item.name.ifBlank { typeName }
@@ -91,29 +104,32 @@ class DocumentAdapter(
             if (item.responsible.isNotBlank()) metaParts += item.responsible
             if (!item.oneCRef.isNullOrBlank()) metaParts += "1С"
             binding.meta.text = metaParts.joinToString(" • ")
-            binding.meta.isVisible = metaParts.isNotEmpty()
+            binding.meta.isVisible = metaParts.isNotEmpty() && context.resources.getBoolean(R.bool.document_item_show_meta)
 
             // ── Items count badge ──────────────────────────────────────
             binding.itemsCount.text = pluralItems(item.items.size)
+            binding.itemsCount.applyBadge(R.color.cream_line_soft, R.color.text_secondary)
 
             // ── Document status — color-coded ──────────────────────────
             val isActive = item.status == DocumentStatus.ACTIVE
             binding.status.text = context.getString(
                 if (isActive) R.string.doc_status_active else R.string.doc_status_closed
             )
-            binding.status.setTextColor(
-                ContextCompat.getColor(context, if (isActive) R.color.success else R.color.text_secondary)
+            binding.status.applyBadge(
+                if (isActive) R.color.success_container else R.color.cream_line_soft,
+                if (isActive) R.color.success else R.color.text_secondary
             )
 
             // ── Sync state — color-coded ───────────────────────────────
-            val (syncResId, syncColor) = when (item.syncState) {
-                SyncState.NONE    -> R.string.sync_none    to R.color.text_secondary
-                SyncState.PENDING -> R.string.sync_pending to R.color.warning
-                SyncState.SENT    -> R.string.sync_sent    to R.color.success
-                SyncState.ERROR   -> R.string.sync_error   to R.color.danger
+            val (syncResId, syncColor, syncContainer) = when (item.syncState) {
+                SyncState.NONE -> Triple(R.string.sync_none, R.color.text_secondary, R.color.cream_line_soft)
+                SyncState.PENDING -> Triple(R.string.sync_pending, R.color.warning, R.color.warning_surface)
+                SyncState.QUEUED_ON_SERVER -> Triple(R.string.sync_queued_on_server, R.color.warning, R.color.warning_surface)
+                SyncState.SENT -> Triple(R.string.sync_sent, R.color.success, R.color.success_container)
+                SyncState.ERROR -> Triple(R.string.sync_error, R.color.danger, R.color.danger_container)
             }
             binding.sync.text = context.getString(syncResId)
-            binding.sync.setTextColor(ContextCompat.getColor(context, syncColor))
+            binding.sync.applyBadge(syncContainer, syncColor)
 
             binding.root.setOnClickListener { onClick(item) }
         }

@@ -24,6 +24,8 @@ data class AppSettings(
     val oneCAccountingCurrency: String = "UE",
     /** Сколько рублей за 1 единицу учёта (У.Е.); цена в У.Е. = цена_руб / курс. Должно быть > 0 для документов цен. */
     val rubPerAccountingUnit: Double = 0.0,
+    /** true если курс был загружен из справочников 1С; false — ручной fallback в настройках. */
+    val rubPerAccountingUnitFromOneC: Boolean = false,
     // Поставщик не нужен — Приёмка создаёт Оприходование запасов, не Поступление
     // val oneCDefaultSupplier: String = "",  // удалено
     // Статья списания по умолчанию для документов Списания
@@ -38,7 +40,9 @@ data class AppSettings(
     val printNameDefault: String = "",
     val warehouses: List<String> = DEFAULT_WAREHOUSES,
     val knownCells: List<String> = emptyList(),
+    val knownBrands: List<String> = emptyList(),
     val allowNewCells: Boolean = false,
+    val allowNewBrands: Boolean = false,
     val showWidth: Boolean = true,
     val showDensity: Boolean = true,
     val showBrand: Boolean = true,
@@ -46,6 +50,8 @@ data class AppSettings(
     val showFullName: Boolean = false,
     val kioskDemoMode: Boolean = false,
     val developerOfflineMode: Boolean = false,
+    /** Накопительный режим менеджера: правки копятся в очередь и отправляются одной пачкой. */
+    val accumulativeMode: Boolean = false,
     val printMethod: PrinterMethod = PrinterMethod.SERVER,
     val printerClient: String = "",
     val printerWarehouse: String = "",

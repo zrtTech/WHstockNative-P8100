@@ -4,8 +4,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="8dp"
-    app:cardBackgroundColor="@color/surface_alt"
-    app:cardCornerRadius="16dp"
+    app:cardBackgroundColor="@color/surface"
+    app:cardCornerRadius="14dp"
     app:cardElevation="0dp"
     app:strokeColor="@color/divider"
     app:strokeWidth="1dp">
@@ -15,7 +15,7 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="10dp">
+        android:padding="12dp">
 
         <TextView
             android:id="@+id/warehouse_name"
@@ -24,38 +24,52 @@
             android:layout_weight="1"
             android:textColor="@color/text_primary"
             android:textSize="15sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-medium" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/move_up_button"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="@style/Widget.Material3.Button.IconButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:minWidth="44dp"
-            android:text="↑" />
+            app:icon="@drawable/ic_arrow_up"
+            app:iconSize="18dp"
+            android:contentDescription="Переместить вверх" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/move_down_button"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            style="@style/Widget.Material3.Button.IconButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="4dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:minWidth="44dp"
-            android:text="↓" />
+            app:icon="@drawable/ic_arrow_down"
+            app:iconSize="18dp"
+            android:contentDescription="Переместить вниз" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/remove_warehouse_button"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="44dp"
             android:layout_marginStart="6dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:minWidth="44dp"
-            android:text="Удалить" />
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="Удалить"
+            android:textColor="@color/danger"
+            android:textSize="13sp"
+            app:strokeColor="@color/danger"
+            app:cornerRadius="12dp" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

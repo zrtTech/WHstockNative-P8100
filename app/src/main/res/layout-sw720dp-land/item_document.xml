@@ -2,95 +2,97 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="6dp"
+    android:layout_marginBottom="5dp"
     android:background="@drawable/bg_surface_card"
     android:baselineAligned="false"
     android:gravity="center_vertical"
+    android:minHeight="60dp"
     android:orientation="horizontal"
-    android:paddingStart="16dp"
+    android:paddingStart="14dp"
+    android:paddingTop="8dp"
     android:paddingEnd="12dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp">
+    android:paddingBottom="8dp">
 
-    <!-- Тип документа — цветная метка (Приёмка / Перемещение / …) -->
     <TextView
         android:id="@+id/type_label"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_weight="0.18"
+        android:layout_weight="0.17"
         android:ellipsize="end"
-        android:letterSpacing="0.06"
+        android:gravity="center"
         android:maxLines="1"
         android:textAllCaps="true"
-        android:textColor="@color/text_secondary"
-        android:textSize="11sp"
+        android:textSize="10sp"
         android:textStyle="bold" />
 
-    <!-- Название документа -->
     <TextView
         android:id="@+id/title"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:layout_weight="0.32"
+        android:layout_weight="0.31"
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/text_primary"
-        android:textSize="15sp"
+        android:textSize="14sp"
         android:textStyle="bold" />
 
-    <!-- Дата -->
     <TextView
         android:id="@+id/subtitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:layout_weight="0.25"
+        android:layout_weight="0.18"
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/text_secondary"
-        android:textSize="13sp" />
+        android:textSize="12sp" />
 
     <TextView
         android:id="@+id/meta"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:layout_weight="0.22"
+        android:layout_weight="0.12"
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/text_secondary"
         android:textSize="12sp"
         android:visibility="gone" />
 
-    <!-- Статус -->
     <TextView
         android:id="@+id/status"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:layout_weight="0.20"
+        android:layout_weight="0.14"
         android:ellipsize="end"
+        android:gravity="center"
         android:maxLines="1"
-        android:textSize="13sp" />
-
-    <!-- Счётчик строк -->
-    <TextView
-        android:id="@+id/items_count"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:textColor="@color/text_secondary"
         android:textSize="11sp"
         android:textStyle="bold" />
 
-    <!-- Синхронизация -->
     <TextView
-        android:id="@+id/sync"
-        android:layout_width="wrap_content"
+        android:id="@+id/items_count"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:textColor="@color/text_secondary"
-        android:textSize="12sp" />
+        android:layout_weight="0.10"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textSize="11sp"
+        android:textStyle="bold" />
 
+    <TextView
+        android:id="@+id/sync"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_weight="0.18"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textSize="11sp"
+        android:textStyle="bold" />
 </LinearLayout>

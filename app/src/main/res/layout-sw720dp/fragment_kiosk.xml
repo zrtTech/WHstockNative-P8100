@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Kiosk — tablet portrait (≥720dp).
+    Двухколоночный layout: левая — hero + инфо, правая — поиск + действия.
+    Все ID сохранены для совместимости с KioskFragment.kt.
+-->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -12,6 +17,7 @@
         android:orientation="vertical"
         android:padding="28dp">
 
+        <!-- Верхний ряд: две карточки -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -19,15 +25,16 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <!-- Hero card (левая) -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="16dp"
                 android:layout_weight="1.2"
-                app:cardBackgroundColor="#1FFFFFFF"
+                app:cardBackgroundColor="@color/kiosk_surface_overlay"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="0dp"
-                app:strokeColor="@color/kiosk_stroke"
+                app:strokeColor="@color/kiosk_scan_accent"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -40,35 +47,63 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/kiosk_title"
-                        android:textColor="@android:color/white"
+                        android:textColor="@color/on_primary"
                         android:textSize="36sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="10dp"
                         android:text="@string/kiosk_subtitle"
-                        android:textColor="#D9E5F7"
+                        android:textColor="@color/kiosk_text_subtle"
                         android:textSize="18sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="18dp"
-                        android:text="Сканируйте штрихкод, ищите товар вручную и собирайте лист A4 без перехода в общий менеджерский режим."
+                        android:layout_marginTop="16dp"
+                        android:text="Сканируйте штрихкод, ищите по артикулу и собирайте листы A4."
                         android:textColor="@color/kiosk_text_muted"
-                        android:textSize="16sp" />
+                        android:textSize="15sp" />
+
+                    <!-- Индикатор -->
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/scan_pulse_dot"
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:background="@drawable/bg_scan_pulse_dot" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:text="ГОТОВ К СКАНИРОВАНИЮ"
+                            android:textColor="@color/kiosk_text_subtle"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.08" />
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- A4 info card (правая) -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="0.8"
-                app:cardBackgroundColor="@color/surface"
+                app:cardBackgroundColor="@color/surface_card"
                 app:cardCornerRadius="24dp"
-                app:cardElevation="0dp">
+                app:cardElevation="0dp"
+                app:strokeColor="@color/outline"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -79,7 +114,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Печать листа A4"
+                        android:text="Лист A4"
                         android:textColor="@color/text_primary"
                         android:textSize="20sp"
                         android:textStyle="bold" />
@@ -89,30 +124,32 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="A4 буфер: 0/10"
-                        android:textColor="@color/secondary"
-                        android:textSize="18sp"
+                        android:text="Буфер: 0/10"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="17sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Режим полезен, когда нужно быстро собрать до 10 позиций для офисной печати."
+                        android:text="До 10 позиций для офисной печати."
                         android:textColor="@color/text_secondary"
-                        android:textSize="15sp" />
+                        android:textSize="14sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <!-- Поиск: встроенное поле (без всплывающего диалога) -->
+        <!-- ─── ПОИСК ─── -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            app:cardBackgroundColor="@color/surface"
+            app:cardBackgroundColor="@color/surface_card"
             app:cardCornerRadius="20dp"
-            app:cardElevation="0dp">
+            app:cardElevation="0dp"
+            app:strokeColor="@color/kiosk_scan_accent"
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -126,6 +163,7 @@
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_text_field"
                     android:hint="Артикул или штрихкод"
+                    android:imeOptions="actionSearch"
                     android:inputType="textVisiblePassword"
                     android:minHeight="56dp"
                     android:paddingStart="16dp"
@@ -134,27 +172,44 @@
                     android:textColor="@color/text_primary"
                     android:textSize="20sp" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/kiosk_clipboard_paste_button"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:minHeight="48dp"
-                    android:text="@string/kiosk_paste_from_clipboard"
-                    android:textSize="16sp" />
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/manual_search_button"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:minHeight="56dp"
-                    android:text="Найти товар"
-                    android:textSize="18sp" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/manual_search_button"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="8dp"
+                        android:minHeight="52dp"
+                        android:text="Найти товар"
+                        android:textSize="17sp"
+                        app:cornerRadius="14dp"
+                        app:icon="@drawable/ic_search"
+                        app:iconGravity="textStart"
+                        app:iconPadding="10dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/kiosk_clipboard_paste_button"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="52dp"
+                        android:text="@string/kiosk_paste_from_clipboard"
+                        android:textColor="@color/primary"
+                        android:textSize="15sp"
+                        app:cornerRadius="14dp"
+                        app:strokeColor="@color/outline"
+                        app:strokeWidth="1dp" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- ─── A4 КНОПКИ + ВХОД ─── -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -167,39 +222,39 @@
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
                 android:layout_weight="1"
-                android:minHeight="60dp"
-                android:text="Сбор A4" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
+                android:layout_marginEnd="8dp"
+                android:minHeight="52dp"
+                android:text="Сбор A4"
+                android:textColor="@color/on_primary"
+                app:cornerRadius="14dp"
+                app:strokeColor="@color/kiosk_outline_on_dark"
+                app:strokeWidth="1dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/a4_preview_button"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"
                 android:layout_weight="1"
-                android:minHeight="56dp"
-                android:text="Открыть A4" />
+                android:layout_marginEnd="8dp"
+                android:minHeight="52dp"
+                android:text="Открыть A4"
+                android:textColor="@color/on_primary"
+                app:cornerRadius="14dp"
+                app:strokeColor="@color/kiosk_outline_on_dark"
+                app:strokeWidth="1dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/login_button"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
                 android:layout_weight="1"
-                android:minHeight="56dp"
+                android:minHeight="52dp"
                 android:text="@string/manager_login"
-                android:textColor="@android:color/white" />
+                android:textColor="@color/kiosk_text_subtle"
+                app:rippleColor="@color/kiosk_ripple_on_dark" />
         </LinearLayout>
 
         <ProgressBar
@@ -208,6 +263,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="14dp"
+            android:indeterminateTint="@color/kiosk_scan_accent"
             android:visibility="gone" />
 
         <Space

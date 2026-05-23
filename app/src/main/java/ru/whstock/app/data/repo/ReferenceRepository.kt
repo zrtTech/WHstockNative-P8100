@@ -102,23 +102,14 @@ class ReferenceRepository(
      * Устанавливает первую организацию и ЕИ "м" (или "метр") если они ещё не заданы.
      */
     suspend fun applyReferencesToSettings(refs: ru.whstock.app.data.api.OneCReferencesResponse) {
-        if (refs.organizations.isEmpty() && refs.unitsOfMeasure.isEmpty()) return
+        if (refs.organizations.isEmpty() &&
+            refs.unitsOfMeasure.isEmpty() &&
+            refs.brands.isEmpty() &&
+            refs.accountingCurrency.isBlank() &&
+            refs.rubPerAccountingUnitValue() <= 0.0
+        ) return
         settingsRepository.update { current ->
-            var updated = current
-            // Организация: ставим первую если ещё не выбрана
-            if (updated.oneCOrganization.isBlank() && refs.organizations.isNotEmpty()) {
-                updated = updated.copy(oneCOrganization = refs.organizations.first().name)
-            }
-            // ЕИ: ищем "м" или "метр", иначе первую из списка
-            if (updated.oneCDefaultUom == "м" || updated.oneCDefaultUom.isBlank()) {
-                val meter = refs.unitsOfMeasure.firstOrNull {
-                    it.name.equals("м", ignoreCase = true) ||
-                    it.name.equals("метр", ignoreCase = true) ||
-                    it.code.equals("м", ignoreCase = true)
-                }
-                if (meter != null) updated = updated.copy(oneCDefaultUom = meter.name)
-            }
-            updated
+            OneCReferenceSettingsApplier.apply(current, refs)
         }
     }
 

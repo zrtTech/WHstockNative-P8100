@@ -14,6 +14,12 @@ data class AttentionRow(
     val documentName: String,
     val attempts: Int,
     val lastError: String?,
+    val errorSource: String,
+    val errorCode: String,
+    val errorDetails: String,
+    val retryable: Boolean,
+    val idempotencyKey: String,
+    val correlationId: String,
     val lastAttemptAt: Long?,
     val maxAttempts: Int
 ) {

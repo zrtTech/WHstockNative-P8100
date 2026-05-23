@@ -5,13 +5,13 @@
     android:layout_height="match_parent"
     android:background="@color/surface_alt">
 
-    <!-- Toolbar с тенью и современным видом -->
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/app_bar_layout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:theme="@style/ThemeOverlay.Material3.Dark.ActionBar"
-        app:elevation="4dp">
+        app:elevation="0dp"
+        app:liftOnScroll="true">
 
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
@@ -20,32 +20,32 @@
             android:background="@color/primary"
             android:minHeight="?attr/actionBarSize"
             app:popupTheme="@style/ThemeOverlay.WHstock.ToolbarPopup"
-            app:titleTextColor="@android:color/white"
-            app:subtitleTextColor="#CCFFFFFF"
-            app:navigationIconTint="@android:color/white" />
+            app:titleTextAppearance="@style/Text.Title"
+            app:titleTextColor="@color/on_primary"
+            app:subtitleTextColor="@color/on_primary_subtle"
+            app:navigationIconTint="@color/on_primary" />
 
     </com.google.android.material.appbar.AppBarLayout>
 
-    <!-- Контент фрагментов -->
     <FrameLayout
         android:id="@+id/fragment_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:layout_behavior="@string/appbar_scrolling_view_behavior"
-        android:layout_marginBottom="72dp" />
+        android:layout_marginBottom="80dp" />
 
-    <!-- Bottom Navigation с Material3 стилем, тенью и badge-поддержкой -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottom_navigation"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:background="@color/surface"
-        android:elevation="12dp"
+        android:elevation="0dp"
         app:itemIconTint="@color/bottom_nav_tint"
         app:itemTextColor="@color/bottom_nav_tint"
-        app:itemRippleColor="#142563EB"
+        app:itemRippleColor="@color/primary_container"
+        app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
         app:menu="@menu/menu_bottom_nav"
-        app:labelVisibilityMode="selected" />
+        app:labelVisibilityMode="labeled" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

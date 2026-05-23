@@ -40,6 +40,12 @@ class AttentionViewModel(private val container: AppContainer) : ViewModel() {
                         documentName = doc?.name.orEmpty(),
                         attempts = out.attempts,
                         lastError = out.lastError,
+                        errorSource = out.lastErrorSource,
+                        errorCode = out.lastErrorCode,
+                        errorDetails = out.lastErrorDetails,
+                        retryable = out.lastErrorRetryable,
+                        idempotencyKey = out.idempotencyKey,
+                        correlationId = out.lastCorrelationId,
                         lastAttemptAt = out.lastAttemptAt,
                         maxAttempts = MAX_SYNC_ATTEMPTS
                     )
@@ -49,6 +55,10 @@ class AttentionViewModel(private val container: AppContainer) : ViewModel() {
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     fun retry(row: AttentionRow) {
+        if (!row.retryable) {
+            _events.tryEmit("Исправьте данные документа перед повтором")
+            return
+        }
         viewModelScope.launch {
             container.documentRepository.resetSyncAttempts(row.docId)
             // Триггерим in-process flush немедленно, чтобы если сеть есть —
@@ -66,7 +76,9 @@ class AttentionViewModel(private val container: AppContainer) : ViewModel() {
 
     fun retryAll() {
         viewModelScope.launch {
-            rows.value.forEach { container.documentRepository.resetSyncAttempts(it.docId) }
+            rows.value.filter { it.retryable }.forEach {
+                container.documentRepository.resetSyncAttempts(it.docId)
+            }
             val result = container.syncRepository.flushOutbox()
             result.onSuccess { (sent, errors) ->
                 _events.tryEmit("Отправлено: $sent, ошибок: $errors")

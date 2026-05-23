@@ -14,6 +14,7 @@ class LogRepository(private val logDao: LogDao) {
                 text = message
             )
         )
+        logDao.trimToLatest(MAX_LOG_ROWS)
     }
 
     suspend fun logError(message: String) = log("ERROR $message")
@@ -25,5 +26,9 @@ class LogRepository(private val logDao: LogDao) {
 
     suspend fun clear() {
         logDao.clear()
+    }
+
+    private companion object {
+        const val MAX_LOG_ROWS = 1_000
     }
 }

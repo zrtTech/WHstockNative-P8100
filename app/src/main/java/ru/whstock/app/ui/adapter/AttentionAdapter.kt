@@ -61,12 +61,35 @@ class AttentionAdapter(
                 "Ещё не отправлялся"
             }
 
-            val err = row.lastError
-            binding.errorText.isVisible = !err.isNullOrBlank()
-            binding.errorText.text = err.orEmpty()
+            val detailLines = buildList {
+                val source = sourceLabel(row.errorSource)
+                val code = row.errorCode.ifBlank { if (row.isExhausted) "MAX_ATTEMPTS" else "" }
+                if (source.isNotBlank() || code.isNotBlank()) {
+                    add(listOf(source, code).filter { it.isNotBlank() }.joinToString(" • "))
+                }
+                row.lastError?.takeIf { it.isNotBlank() }?.let { add(it) }
+                row.errorDetails.takeIf { it.isNotBlank() && it != row.lastError }?.let { add(it) }
+                row.correlationId.takeIf { it.isNotBlank() }?.let { add("correlationId: $it") }
+                row.idempotencyKey.takeIf { it.isNotBlank() }?.let { add("idempotencyKey: $it") }
+                if (!row.retryable) add("Повтор отключён: исправьте данные документа.")
+            }
+            binding.errorText.isVisible = detailLines.isNotEmpty()
+            binding.errorText.text = detailLines.joinToString("\n")
 
             binding.openButton.setOnClickListener { onOpen(row) }
+            binding.retryButton.isEnabled = row.retryable
             binding.retryButton.setOnClickListener { onRetry(row) }
+        }
+
+        private fun sourceLabel(raw: String): String = when (raw) {
+            "NETWORK" -> "Сеть"
+            "MIDDLEWARE" -> "Сервер"
+            "ONE_C" -> "1С"
+            "VALIDATION" -> "Данные"
+            "DATABASE" -> "База"
+            "PRINT" -> "Печать"
+            "UNKNOWN" -> "Неизвестно"
+            else -> raw
         }
     }
 }

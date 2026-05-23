@@ -1,5 +1,6 @@
 package ru.whstock.app.domain.usecase
 
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 import ru.whstock.app.data.repo.DocumentRepository
 import ru.whstock.app.domain.model.DocumentItem
@@ -41,23 +42,44 @@ class AutoDocumentGenerator(
         articul: String,
         uid: String?,
         oldRows: List<StockRow>,
-        newRows: List<StockRow>
+        newRows: List<StockRow>,
+        operationId: String? = null
     ): AutoDocResult {
         var writeoffs = 0
         var stockins = 0
         var moves = 0
+        var operationIndex = 0
 
-        val oldByKey = oldRows.associateBy { rowKey(it) }
-        val newByKey = newRows.associateBy { rowKey(it) }
+        val oldByKey = oldRows.sortedBy { rowKey(it) }.associateBy { rowKey(it) }
+        val newByKey = newRows.sortedBy { rowKey(it) }.associateBy { rowKey(it) }
 
         // Ключи строк, уже обработанных как "to" для перемещения — не создаём STOCKIN повторно
         val consumedAsMoveTargets = mutableSetOf<String>()
+
+        suspend fun createAutoDocument(type: DocumentType, name: String, item: DocumentItem) {
+            val stableKey = operationId?.let { "$it:${type.name}:${operationIndex++}" }
+            if (stableKey == null) {
+                val docId = documentRepository.createDocument(type, name)
+                documentRepository.saveItem(docId, item.copy(id = UUID.randomUUID().toString()))
+                documentRepository.closeAndQueueSync(docId, type)
+            } else {
+                documentRepository.ensureAutoDocumentQueued(
+                    docId = stableUuid("auto-doc:$stableKey"),
+                    type = type,
+                    name = name,
+                    item = item.copy(id = stableUuid("auto-item:$stableKey")),
+                    idempotencyKey = "auto-doc:$stableKey"
+                )
+            }
+        }
 
         // ── Шаг 1: удалённые строки (ключ исчез) ──────────────────────────────
         for ((key, oldRow) in oldByKey) {
             if (key in newByKey || oldRow.meters <= 0.0) continue
 
-            val newCandidates = newByKey.values.filter { rowKey(it) !in oldByKey && it.meters > 0.0 }
+            val newCandidates = newByKey.values
+                .filter { rowKey(it) !in oldByKey && it.meters > 0.0 }
+                .sortedBy { rowKey(it) }
 
             // a) Тот же склад, другая ячейка → внутрисклад. перемещение
             val sameWarehouseMove = newCandidates.firstOrNull {
@@ -77,33 +99,33 @@ class AutoDocumentGenerator(
             val moveTo = sameWarehouseMove ?: crossWarehouseMove
 
             if (moveTo != null) {
-                val docId = documentRepository.createDocument(
-                    DocumentType.MOVE, "Авто-перемещение $articul"
+                createAutoDocument(
+                    DocumentType.MOVE,
+                    "Авто-перемещение $articul",
+                    DocumentItem(
+                        id = "",
+                        art = articul, uid = uid,
+                        timestamp = System.currentTimeMillis(),
+                        fromWarehouse = oldRow.warehouse, fromCell = oldRow.cell,
+                        toWarehouse = moveTo.warehouse, toCell = moveTo.cell,
+                        meters = minOf(oldRow.meters, moveTo.meters)
+                    )
                 )
-                documentRepository.saveItem(docId, DocumentItem(
-                    id = UUID.randomUUID().toString(),
-                    art = articul, uid = uid,
-                    timestamp = System.currentTimeMillis(),
-                    fromWarehouse = oldRow.warehouse, fromCell = oldRow.cell,
-                    toWarehouse = moveTo.warehouse, toCell = moveTo.cell,
-                    meters = minOf(oldRow.meters, moveTo.meters)
-                ))
-                documentRepository.closeAndQueueSync(docId, DocumentType.MOVE)
                 consumedAsMoveTargets.add(rowKey(moveTo))
                 moves++
             } else {
                 // Строка просто удалена → Списание
-                val docId = documentRepository.createDocument(
-                    DocumentType.WRITEOFF, "Авто-списание $articul"
+                createAutoDocument(
+                    DocumentType.WRITEOFF,
+                    "Авто-списание $articul",
+                    DocumentItem(
+                        id = "",
+                        art = articul, uid = uid,
+                        timestamp = System.currentTimeMillis(),
+                        warehouse = oldRow.warehouse, cell = oldRow.cell,
+                        meters = oldRow.meters
+                    )
                 )
-                documentRepository.saveItem(docId, DocumentItem(
-                    id = UUID.randomUUID().toString(),
-                    art = articul, uid = uid,
-                    timestamp = System.currentTimeMillis(),
-                    warehouse = oldRow.warehouse, cell = oldRow.cell,
-                    meters = oldRow.meters
-                ))
-                documentRepository.closeAndQueueSync(docId, DocumentType.WRITEOFF)
                 writeoffs++
             }
         }
@@ -113,17 +135,17 @@ class AutoDocumentGenerator(
             if (key in oldByKey || newRow.meters <= 0.0) continue
             if (rowKey(newRow) in consumedAsMoveTargets) continue
 
-            val docId = documentRepository.createDocument(
-                DocumentType.STOCKIN, "Авто-оприходование $articul"
+            createAutoDocument(
+                DocumentType.STOCKIN,
+                "Авто-оприходование $articul",
+                DocumentItem(
+                    id = "",
+                    art = articul, uid = uid,
+                    timestamp = System.currentTimeMillis(),
+                    warehouse = newRow.warehouse, cell = newRow.cell,
+                    meters = newRow.meters
+                )
             )
-            documentRepository.saveItem(docId, DocumentItem(
-                id = UUID.randomUUID().toString(),
-                art = articul, uid = uid,
-                timestamp = System.currentTimeMillis(),
-                warehouse = newRow.warehouse, cell = newRow.cell,
-                meters = newRow.meters
-            ))
-            documentRepository.closeAndQueueSync(docId, DocumentType.STOCKIN)
             stockins++
         }
 
@@ -135,31 +157,31 @@ class AutoDocumentGenerator(
 
             if (diff < 0) {
                 // Метраж уменьшился → Списание на разницу
-                val docId = documentRepository.createDocument(
-                    DocumentType.WRITEOFF, "Авто-списание $articul"
+                createAutoDocument(
+                    DocumentType.WRITEOFF,
+                    "Авто-списание $articul",
+                    DocumentItem(
+                        id = "",
+                        art = articul, uid = uid,
+                        timestamp = System.currentTimeMillis(),
+                        warehouse = oldRow.warehouse, cell = oldRow.cell,
+                        meters = -diff
+                    )
                 )
-                documentRepository.saveItem(docId, DocumentItem(
-                    id = UUID.randomUUID().toString(),
-                    art = articul, uid = uid,
-                    timestamp = System.currentTimeMillis(),
-                    warehouse = oldRow.warehouse, cell = oldRow.cell,
-                    meters = -diff
-                ))
-                documentRepository.closeAndQueueSync(docId, DocumentType.WRITEOFF)
                 writeoffs++
             } else {
                 // Метраж вырос → Оприходование на разницу
-                val docId = documentRepository.createDocument(
-                    DocumentType.STOCKIN, "Авто-оприходование $articul"
+                createAutoDocument(
+                    DocumentType.STOCKIN,
+                    "Авто-оприходование $articul",
+                    DocumentItem(
+                        id = "",
+                        art = articul, uid = uid,
+                        timestamp = System.currentTimeMillis(),
+                        warehouse = newRow.warehouse, cell = newRow.cell,
+                        meters = diff
+                    )
                 )
-                documentRepository.saveItem(docId, DocumentItem(
-                    id = UUID.randomUUID().toString(),
-                    art = articul, uid = uid,
-                    timestamp = System.currentTimeMillis(),
-                    warehouse = newRow.warehouse, cell = newRow.cell,
-                    meters = diff
-                ))
-                documentRepository.closeAndQueueSync(docId, DocumentType.STOCKIN)
                 stockins++
             }
         }
@@ -169,4 +191,7 @@ class AutoDocumentGenerator(
 
     private fun rowKey(row: StockRow): String =
         "${row.warehouse.trim().lowercase()}|${row.cell.trim().lowercase()}"
+
+    private fun stableUuid(seed: String): String =
+        UUID.nameUUIDFromBytes(seed.toByteArray(StandardCharsets.UTF_8)).toString()
 }

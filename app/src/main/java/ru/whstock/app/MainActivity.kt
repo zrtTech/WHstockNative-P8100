@@ -2,13 +2,17 @@ package ru.whstock.app
 
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -33,6 +37,7 @@ import ru.whstock.app.core.common.SoundManager
 import ru.whstock.app.core.scanner.ScanConsumer
 import ru.whstock.app.core.scanner.ScannerInputBuffer
 import ru.whstock.app.databinding.ActivityMainBinding
+import ru.whstock.app.databinding.DialogLoginBinding
 import ru.whstock.app.domain.model.DocumentType
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.documents.DocumentEditorFragment
@@ -114,6 +119,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         }
 
         setupNavigation()
+        setupCustomRailNavigation()
         setupRailFooterButtons()
 
         lifecycleScope.launch {
@@ -131,15 +137,16 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
                     loggedIn && supportFragmentManager.findFragmentById(R.id.fragment_container) !is ProductCardFragment
                 )
                 invalidateOptionsMenu()
-                if (!loggedIn && supportFragmentManager.findFragmentById(R.id.fragment_container) !is KioskFragment) {
+                if (!loggedIn && shouldRedirectToKiosk()) {
                     // Avoid accidental jump to kiosk on transient auth-state reads.
                     // Re-check once after a short delay before actual redirect.
+                    // BUGFIX: manager/document/settings screens are excluded from redirect —
+                    // a cashier should not lose an in-progress document just because the
+                    // session timer fired while they were filling in a form.
                     kioskRedirectJob = lifecycleScope.launch {
                         delay(1500)
                         viewModel.refreshManagerState()
-                        if (!viewModel.managerLoggedIn.value &&
-                            supportFragmentManager.findFragmentById(R.id.fragment_container) !is KioskFragment
-                        ) {
+                        if (!viewModel.managerLoggedIn.value && shouldRedirectToKiosk()) {
                             val f = supportFragmentManager.findFragmentById(R.id.fragment_container)
                             container.logAppFlow(
                                 "forced_kiosk_redirect reason=manager_session_after_delay fragment=${f?.javaClass?.simpleName ?: "none"}"
@@ -206,12 +213,137 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         navRail?.setOnItemSelectedListener(listener)
     }
 
+    private data class CustomNavItem(
+        val itemId: Int,
+        val type: DocumentType,
+        val root: View,
+        val icon: ImageView?,
+        val label: TextView?,
+        val badge: TextView?
+    )
+
+    private fun setupCustomRailNavigation() {
+        customNavItems().forEach { item ->
+            item.root.setOnClickListener {
+                if (!suppressNavCallback) {
+                    openDocumentList(item.type, syncNav = false)
+                }
+            }
+        }
+    }
+
+    private fun customNavItems(): List<CustomNavItem> = listOfNotNull(
+        customNavItem(
+            itemId = R.id.nav_receive,
+            type = DocumentType.RECEIVE,
+            iconId = R.id.nav_receive_icon,
+            labelId = R.id.nav_receive_label,
+            badgeId = R.id.nav_receive_badge
+        ),
+        customNavItem(
+            itemId = R.id.nav_move,
+            type = DocumentType.MOVE,
+            iconId = R.id.nav_move_icon,
+            labelId = R.id.nav_move_label,
+            badgeId = R.id.nav_move_badge
+        ),
+        customNavItem(
+            itemId = R.id.nav_writeoff,
+            type = DocumentType.WRITEOFF,
+            iconId = R.id.nav_writeoff_icon,
+            labelId = R.id.nav_writeoff_label,
+            badgeId = R.id.nav_writeoff_badge
+        ),
+        customNavItem(
+            itemId = R.id.nav_stockin,
+            type = DocumentType.STOCKIN,
+            iconId = R.id.nav_stockin_icon,
+            labelId = R.id.nav_stockin_label,
+            badgeId = R.id.nav_stockin_badge
+        ),
+        customNavItem(
+            itemId = R.id.nav_price,
+            type = DocumentType.PRICE,
+            iconId = R.id.nav_price_icon,
+            labelId = R.id.nav_price_label,
+            badgeId = R.id.nav_price_badge
+        )
+    )
+
+    private fun customNavItem(
+        itemId: Int,
+        type: DocumentType,
+        iconId: Int,
+        labelId: Int,
+        badgeId: Int
+    ): CustomNavItem? {
+        val root = findViewById<View>(itemId) ?: return null
+        return CustomNavItem(
+            itemId = itemId,
+            type = type,
+            root = root,
+            icon = findViewById(iconId),
+            label = findViewById(labelId),
+            badge = findViewById(badgeId)
+        )
+    }
+
     private fun setupRailFooterButtons() {
         binding.navRailSettingsButton?.setOnClickListener {
             if (viewModel.managerLoggedIn.value) openSettings()
         }
         binding.navRailLogoutButton?.setOnClickListener {
-            viewModel.logout()
+            confirmExitWithQueue {
+                viewModel.logout()
+                openKiosk("explicit_logout")
+            }
+        }
+    }
+
+    /**
+     * Защита от тихой потери накопленных правок при выходе/logout.
+     * Если очередь правок не пуста — спрашиваем менеджера, что сделать, и НИКОГДА не стираем
+     * молча. Если очередь пуста — выполняем выход сразу.
+     */
+    private fun confirmExitWithQueue(onProceed: () -> Unit) {
+        val size = viewModel.pendingQueueSize()
+        if (size <= 0) {
+            onProceed()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("В очереди $size ${pluralPravok(size)}")
+            .setMessage("Накопленные правки ещё не отправлены в 1С. Что сделать перед выходом?")
+            .setPositiveButton("Отправить всё в 1С") { _, _ ->
+                Toast.makeText(this, "Отправка очереди...", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    val (sent, errors) = viewModel.flushPendingQueue()
+                    val remaining = viewModel.pendingQueueSize()
+                    if (errors > 0 || remaining > 0) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Отправлено: $sent, ошибок: $errors. Очередь сохранена ($remaining).",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        // Не выходим, чтобы менеджер увидел оставшиеся правки.
+                    } else {
+                        Toast.makeText(this@MainActivity, "Отправлено: $sent", Toast.LENGTH_LONG).show()
+                        onProceed()
+                    }
+                }
+            }
+            .setNegativeButton("Выйти, сохранив очередь") { _, _ -> onProceed() }
+            .setNeutralButton("Отмена", null)
+            .show()
+    }
+
+    private fun pluralPravok(n: Int): String {
+        val mod10 = n % 10
+        val mod100 = n % 100
+        return when {
+            mod10 == 1 && mod100 != 11 -> "правка"
+            mod10 in 2..4 && mod100 !in 12..14 -> "правки"
+            else -> "правок"
         }
     }
 
@@ -225,8 +357,61 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         suppressNavCallback = true
         bottomNav?.selectedItemId = itemId
         navRail?.selectedItemId = itemId
+        setCustomNavSelected(itemId)
         suppressNavCallback = false
     }
+
+    private fun setCustomNavSelected(itemId: Int) {
+        customNavItems().forEach { item ->
+            val selected = item.itemId == itemId
+            val sectionColor = ContextCompat.getColor(this, railSectionColor(item.type))
+            val fillColor = if (selected) {
+                sectionColor
+            } else {
+                ContextCompat.getColor(this, R.color.surface_card)
+            }
+            val strokeColor = if (selected) {
+                sectionColor
+            } else {
+                ContextCompat.getColor(this, R.color.divider)
+            }
+            val contentColor = ContextCompat.getColor(
+                this,
+                if (selected) R.color.on_primary else R.color.text_primary
+            )
+            item.root.isSelected = selected
+            item.root.background = navItemBackground(fillColor, strokeColor, if (selected) 0 else 1)
+            item.icon?.setColorFilter(contentColor)
+            item.label?.setTextColor(contentColor)
+            item.label?.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    private fun updateCustomNavBadge(itemId: Int, count: Int) {
+        val badge = when (itemId) {
+            R.id.nav_receive -> findViewById<TextView>(R.id.nav_receive_badge)
+            R.id.nav_move -> findViewById<TextView>(R.id.nav_move_badge)
+            R.id.nav_writeoff -> findViewById<TextView>(R.id.nav_writeoff_badge)
+            R.id.nav_stockin -> findViewById<TextView>(R.id.nav_stockin_badge)
+            R.id.nav_price -> findViewById<TextView>(R.id.nav_price_badge)
+            else -> null
+        }
+        badge?.isVisible = count > 0
+        badge?.text = if (count > 99) "99+" else count.toString()
+    }
+
+    private fun navItemBackground(fillColor: Int, strokeColor: Int, strokeWidthDp: Int): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(8).toFloat()
+            setColor(fillColor)
+            if (strokeWidthDp > 0) {
+                setStroke(dp(strokeWidthDp), strokeColor)
+            }
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun setTitle(title: String) {
         binding.toolbar?.title = title
@@ -277,22 +462,21 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     }
 
     /**
-     * Окрашивает тулбар (телефон) или боковую колонку навигации (планшет) в цвет активного раздела.
-     * Даёт менеджеру мгновенный визуальный контекст: «я в Приёмке» / «я в Списании».
+     * Окрашивает тулбар на телефоне и активный индикатор rail на планшете.
+     * Сама боковая навигация остаётся нейтральной, чтобы WHstock не выглядел как пункт меню.
      */
+    @Suppress("DEPRECATION")
     private fun setToolbarAccent(solidColorRes: Int, containerColorRes: Int? = null) {
         val solidColor = ContextCompat.getColor(this, solidColorRes)
         // Phone — toolbar + AppBarLayout + status bar
         binding.appBarLayout?.setBackgroundColor(solidColor)
         binding.toolbar?.setBackgroundColor(solidColor)
         window.statusBarColor = darken(solidColor, 0.12f)
-        // Tablet — лёгкий тинт левой колонки + цветной pill индикатор на Rail
-        val containerColor = ContextCompat.getColor(
-            this, containerColorRes ?: android.R.color.white
-        )
-        binding.navRailColumn?.setBackgroundColor(containerColor)
+        // Tablet — нейтральная колонка + цветной pill индикатор активного раздела.
+        binding.navRailColumn?.setBackgroundColor(ContextCompat.getColor(this, R.color.surface))
         // Pill-индикатор активной иконки Rail окрашивается в цвет раздела
         navRail?.setItemActiveIndicatorColor(ColorStateList.valueOf(solidColor))
+        setCustomNavSelected(itemIdForType(viewModel.selectedType.value))
     }
 
     private fun darken(color: Int, factor: Float): Int {
@@ -351,7 +535,10 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
                 true
             }
             R.id.action_logout -> {
-                viewModel.logout()
+                confirmExitWithQueue {
+                    viewModel.logout()
+                    openKiosk("explicit_logout")
+                }
                 true
             }
             R.id.action_settings -> {
@@ -393,6 +580,20 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         usbSerialConfigKey = null
         SoundManager.release()
         super.onDestroy()
+    }
+
+    /**
+     * Returns true only when the current fragment should be replaced by KioskFragment on logout.
+     * Manager-facing screens (documents, settings, product card) are deliberately excluded:
+     * a cashier working in a document must not lose their work just because the session timer fired.
+     */
+    private fun shouldRedirectToKiosk(): Boolean {
+        val f = supportFragmentManager.findFragmentById(R.id.fragment_container)
+        return f !is KioskFragment &&
+               f !is DocumentListFragment &&
+               f !is DocumentEditorFragment &&
+               f !is SettingsFragment &&
+               f !is ProductCardFragment
     }
 
     fun openKiosk(flowReason: String = "explicit") {
@@ -437,6 +638,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         if (syncNav && currentBottomSelected != targetItemId && currentRailSelected != targetItemId) {
             setNavSelectedItem(targetItemId)
         }
+        setCustomNavSelected(targetItemId)
         supportFragmentManager.commit {
             replace(R.id.fragment_container, DocumentListFragment.newInstance(type.name))
         }
@@ -541,7 +743,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             }
             is DocumentListFragment -> {
                 val t = viewModel.selectedType.value
-                setNavVisible(viewModel.managerLoggedIn.value)
+                setNavVisible(true) // nav rail всегда виден на экране документов (только менеджеры сюда попадают)
                 setTitle(t.title)
                 supportActionBar?.subtitle = null
                 setToolbarAccent(railSectionColor(t), sectionContainerRes(t))
@@ -594,6 +796,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     private fun observeNavBadge(itemId: Int, flow: StateFlow<Int>) {
         lifecycleScope.launch {
             flow.collect { count ->
+                updateCustomNavBadge(itemId, count)
                 if (count > 0) {
                     bottomNav?.getOrCreateBadge(itemId)?.apply {
                         isVisible = true
@@ -611,15 +814,23 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         }
     }
 
+    private fun itemIdForType(type: DocumentType): Int = when (type) {
+        DocumentType.RECEIVE -> R.id.nav_receive
+        DocumentType.MOVE -> R.id.nav_move
+        DocumentType.WRITEOFF -> R.id.nav_writeoff
+        DocumentType.STOCKIN -> R.id.nav_stockin
+        DocumentType.PRICE -> R.id.nav_price
+    }
+
     fun showLoginDialog(customerMode: Boolean = false) {
         if (managerLoginDialog?.isShowing == true || employeeLoginDialog?.isShowing == true) return
-        val dialogView = layoutInflater.inflate(R.layout.dialog_login, null)
-        val passwordInput = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
-        val passwordLayout = dialogView.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.password_layout)
-        val errorText = dialogView.findViewById<TextView>(R.id.login_error)
-        val subtitle = dialogView.findViewById<TextView>(R.id.login_subtitle)
-        val cancelBtn = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.login_cancel_button)
-        val confirmBtn = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.login_confirm_button)
+        val loginBinding = DialogLoginBinding.inflate(layoutInflater)
+        val passwordInput = loginBinding.passwordInput
+        val passwordLayout = loginBinding.passwordLayout
+        val errorText = loginBinding.loginError
+        val subtitle = loginBinding.loginSubtitle
+        val cancelBtn = loginBinding.loginCancelButton
+        val confirmBtn = loginBinding.loginConfirmButton
 
         if (customerMode) {
             subtitle.text = "Временный доступ к режиму менеджера"
@@ -629,7 +840,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         }
 
         val dialog = MaterialAlertDialogBuilder(this)
-            .setView(dialogView)
+            .setView(loginBinding.root)
             .create()
         managerLoginDialog = dialog
         dialog.setOnDismissListener { managerLoginDialog = null }
@@ -696,19 +907,19 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
 
     fun showEmployeeLoginDialog() {
         if (employeeLoginDialog?.isShowing == true || managerLoginDialog?.isShowing == true) return
-        val dialogView = layoutInflater.inflate(R.layout.dialog_login, null)
-        val passwordInput = dialogView.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.password_input)
-        val passwordLayout = dialogView.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.password_layout)
-        val errorText = dialogView.findViewById<TextView>(R.id.login_error)
-        val subtitle = dialogView.findViewById<TextView>(R.id.login_subtitle)
-        val cancelBtn = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.login_cancel_button)
-        val confirmBtn = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.login_confirm_button)
+        val loginBinding = DialogLoginBinding.inflate(layoutInflater)
+        val passwordInput = loginBinding.passwordInput
+        val passwordLayout = loginBinding.passwordLayout
+        val errorText = loginBinding.loginError
+        val subtitle = loginBinding.loginSubtitle
+        val cancelBtn = loginBinding.loginCancelButton
+        val confirmBtn = loginBinding.loginConfirmButton
 
         subtitle.text = "Сканируйте QR сотрудника или введите PIN"
         passwordLayout.hint = "QR или PIN"
 
         val dialog = MaterialAlertDialogBuilder(this)
-            .setView(dialogView)
+            .setView(loginBinding.root)
             .create()
         employeeLoginDialog = dialog
         dialog.setOnDismissListener { employeeLoginDialog = null }

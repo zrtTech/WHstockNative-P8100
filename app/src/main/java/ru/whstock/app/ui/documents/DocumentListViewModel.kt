@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,7 @@ import ru.whstock.app.AppContainer
 import ru.whstock.app.domain.model.DocumentType
 import ru.whstock.app.domain.model.WarehouseDocument
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DocumentListViewModel(private val container: AppContainer) : ViewModel() {
     private val _type = MutableStateFlow(DocumentType.RECEIVE)
     val type: StateFlow<DocumentType> = _type.asStateFlow()

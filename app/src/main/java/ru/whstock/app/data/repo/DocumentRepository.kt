@@ -15,6 +15,7 @@ import ru.whstock.app.domain.model.DocumentAuditRecord
 import ru.whstock.app.domain.model.DocumentItem
 import ru.whstock.app.domain.model.DocumentStatus
 import ru.whstock.app.domain.model.DocumentType
+import ru.whstock.app.domain.model.AppErrorInfo
 import ru.whstock.app.domain.model.SyncState
 import ru.whstock.app.domain.model.WarehouseDocument
 import java.util.UUID
@@ -203,6 +204,81 @@ class DocumentRepository(
         syncScheduler?.scheduleImmediate()
     }
 
+    /**
+     * Idempotent path for auto-documents created from a pending manager edit.
+     *
+     * The caller provides stable [docId], item id and [idempotencyKey] derived from the
+     * manager edit id. If the app crashes after creating documents but before marking the
+     * edit as `documentsCreated`, the next flush rewrites the same document/item/outbox row
+     * instead of creating a duplicate document in Room or in middleware.
+     */
+    suspend fun ensureAutoDocumentQueued(
+        docId: String,
+        type: DocumentType,
+        name: String,
+        item: DocumentItem,
+        idempotencyKey: String
+    ) {
+        database.withTransaction {
+            val now = System.currentTimeMillis()
+            val existing = documentDao.getDocument(docId)
+            val shouldQueue = existing?.syncStatus != SyncState.SENT.name
+
+            if (existing == null) {
+                documentDao.upsertDocument(
+                    DocumentEntity(
+                        id = docId,
+                        type = type.name,
+                        name = name,
+                        status = DocumentStatus.CLOSED.name,
+                        createdAt = now,
+                        closedAt = now,
+                        docWarehouse = "",
+                        syncStatus = SyncState.PENDING.name,
+                        sentAt = null,
+                        responsible = ""
+                    )
+                )
+            } else if (shouldQueue) {
+                documentDao.updateDocumentStatus(
+                    docId = docId,
+                    status = DocumentStatus.CLOSED.name,
+                    closedAt = existing.closedAt ?: now
+                )
+                documentDao.updateSyncFields(
+                    docId = docId,
+                    syncStatus = SyncState.PENDING.name,
+                    sentAt = null,
+                    oneCRef = existing.oneCRef
+                )
+            }
+
+            documentDao.upsertItem(item.toEntity(docId))
+
+            if (shouldQueue) {
+                val existingOutbox = outboxDao.getByDocId(docId)
+                outboxDao.upsert(
+                    existingOutbox?.copy(
+                        docType = type.name,
+                        attempts = 0,
+                        lastError = null,
+                        lastAttemptAt = null,
+                        idempotencyKey = existingOutbox.idempotencyKey.ifBlank { idempotencyKey }
+                    ) ?: OutboxEntity(
+                        docId = docId,
+                        docType = type.name,
+                        attempts = 0,
+                        lastError = null,
+                        addedAt = now,
+                        lastAttemptAt = null,
+                        idempotencyKey = idempotencyKey
+                    )
+                )
+            }
+        }
+        syncScheduler?.scheduleImmediate()
+    }
+
     suspend fun queueSync(docId: String, type: DocumentType) {
         database.withTransaction {
             documentDao.updateSyncFields(
@@ -243,7 +319,9 @@ class DocumentRepository(
         docId: String,
         state: SyncState,
         lastError: String? = null,
-        oneCRef: String? = null
+        oneCRef: String? = null,
+        errorInfo: AppErrorInfo? = null,
+        payloadJson: String = ""
     ) {
         val doc = documentDao.getDocument(docId) ?: return
         database.withTransaction {
@@ -257,21 +335,69 @@ class DocumentRepository(
             )
             if (state == SyncState.SENT) {
                 outboxDao.delete(docId)
+            } else if (state == SyncState.QUEUED_ON_SERVER) {
+                val existing = outboxDao.getByDocId(docId)
+                outboxDao.upsert(
+                    existing?.copy(
+                        lastError = null,
+                        lastAttemptAt = System.currentTimeMillis(),
+                        lastErrorSource = "",
+                        lastErrorSeverity = "",
+                        lastErrorRetryable = true,
+                        lastErrorHttpCode = null,
+                        lastErrorCode = "",
+                        lastErrorDetails = "",
+                        lastCorrelationId = errorInfo?.correlationId.orEmpty(),
+                        lastPayloadJson = payloadJson.ifBlank { existing.lastPayloadJson }
+                    ) ?: OutboxEntity(
+                        docId = docId,
+                        docType = doc.type,
+                        attempts = 0,
+                        lastError = null,
+                        addedAt = System.currentTimeMillis(),
+                        lastAttemptAt = System.currentTimeMillis(),
+                        idempotencyKey = errorInfo?.idempotencyKey?.takeIf { it.isNotBlank() }
+                            ?: newIdempotencyKey(docId),
+                        lastCorrelationId = errorInfo?.correlationId.orEmpty(),
+                        lastPayloadJson = payloadJson
+                    )
+                )
             } else if (state == SyncState.ERROR) {
                 val existing = outboxDao.getByDocId(docId)
+                val structured = errorInfo ?: lastError?.let {
+                    AppErrorInfo(
+                        source = ru.whstock.app.domain.model.AppErrorSource.UNKNOWN,
+                        operation = "sync",
+                        retryable = true,
+                        message = it,
+                        details = it,
+                        docId = docId,
+                        docType = doc.type,
+                        idempotencyKey = existing?.idempotencyKey.orEmpty()
+                    )
+                }
                 outboxDao.upsert(
                     OutboxEntity(
                         docId = docId,
                         docType = existing?.docType ?: doc.type,
                         attempts = (existing?.attempts ?: 0) + 1,
-                        lastError = lastError,
+                        lastError = structured?.summary() ?: lastError,
                         addedAt = existing?.addedAt ?: System.currentTimeMillis(),
                         lastAttemptAt = System.currentTimeMillis(),
                         // Ключ идемпотентности СОХРАНЯЕМ между попытками: middleware вернёт
                         // уже сохранённый oneCRef, если предыдущая попытка успела провести
                         // документ, но не дождалась ответа.
                         idempotencyKey = existing?.idempotencyKey?.takeIf { it.isNotBlank() }
-                            ?: newIdempotencyKey(docId)
+                            ?: structured?.idempotencyKey?.takeIf { it.isNotBlank() }
+                            ?: newIdempotencyKey(docId),
+                        lastErrorSource = structured?.source?.name.orEmpty(),
+                        lastErrorSeverity = structured?.severity?.name.orEmpty(),
+                        lastErrorRetryable = structured?.retryable ?: true,
+                        lastErrorHttpCode = structured?.httpCode,
+                        lastErrorCode = structured?.serverCode.orEmpty(),
+                        lastErrorDetails = structured?.details.orEmpty(),
+                        lastCorrelationId = structured?.correlationId.orEmpty(),
+                        lastPayloadJson = payloadJson.ifBlank { existing?.lastPayloadJson.orEmpty() }
                     )
                 )
             }
@@ -375,9 +501,10 @@ class DocumentRepository(
         val cancelKey = "cancel:$ref"
         val response = api.cancelDocument(
             idempotencyKey = cancelKey,
+            correlationId = UUID.randomUUID().toString(),
             body = CancelDocumentRequest(docId = docId, oneCRef = ref)
         )
-        require(response.isSuccessful) { "HTTP ${response.code()}: ${response.body()?.error}" }
+        require(response.isSuccessful) { "HTTP ${response.code()}: ${response.body()?.errorMessage()}" }
 
         // Сбрасываем состояние: документ снова ACTIVE, не синхронизирован, ref очищен
         database.withTransaction {

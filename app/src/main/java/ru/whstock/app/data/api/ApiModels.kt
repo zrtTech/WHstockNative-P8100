@@ -1,5 +1,8 @@
 package ru.whstock.app.data.api
 
+import com.google.gson.JsonElement
+import com.google.gson.annotations.SerializedName
+
 data class HealthResponse(
     val status: String = "",
     val time: String = ""
@@ -42,6 +45,7 @@ data class ProductDto(
     val fullname: String? = null,
     val priceRub: Double? = null,
     val price: Double? = null,
+    val priceUe: Double? = null,
     val width: String? = null,
     val composition: String? = null,
     val brand: String? = null,
@@ -70,16 +74,58 @@ data class PrintersResponse(
 )
 
 data class SimpleResult(
-    val ok: Boolean = false,
+    val ok: Boolean? = null,
+    val status: String = "",
     val message: String = "",
-    val error: String = "",
+    /** Legacy servers return a string; newer middleware returns an object. */
+    val error: JsonElement? = null,
+    val printer: String = "",
+    val jobId: String = "",
+    val details: String = "",
+    val queued: Boolean = false,
+    val correlationId: String = "",
     /**
      * GUID проведённого документа в 1С УНФ.
      * Middleware возвращает его после успешного POST /post-document.
      * Используется для отмены документа через POST /cancel-document.
      */
     val oneCRef: String? = null
-)
+) {
+    fun errorMessage(): String = when {
+        error == null || error.isJsonNull -> ""
+        error.isJsonPrimitive -> error.asJsonPrimitive.asString
+        error.isJsonObject -> {
+            val obj = error.asJsonObject
+            obj.get("message")?.takeIf { !it.isJsonNull }?.asString
+                ?: obj.get("code")?.takeIf { !it.isJsonNull }?.asString
+                ?: error.toString()
+        }
+        else -> error.toString()
+    }
+
+    fun errorCode(): String = error
+        ?.takeIf { it.isJsonObject }
+        ?.asJsonObject
+        ?.get("code")
+        ?.takeIf { !it.isJsonNull }
+        ?.asString
+        .orEmpty()
+
+    fun errorSource(): String = error
+        ?.takeIf { it.isJsonObject }
+        ?.asJsonObject
+        ?.get("source")
+        ?.takeIf { !it.isJsonNull }
+        ?.asString
+        .orEmpty()
+
+    fun errorRetryable(): Boolean? = error
+        ?.takeIf { it.isJsonObject }
+        ?.asJsonObject
+        ?.get("retryable")
+        ?.takeIf { !it.isJsonNull && it.isJsonPrimitive }
+        ?.asBoolean
+}
 
 /**
  * Запрос на отмену (Отмена проведения) документа в 1С УНФ.
@@ -183,7 +229,23 @@ data class OneCReference(
 
 data class OneCReferencesResponse(
     val organizations: List<OneCReference> = emptyList(),
+    @SerializedName(value = "unitsOfMeasure", alternate = ["uoms"])
     val unitsOfMeasure: List<OneCReference> = emptyList(),
     val priceTypes: List<OneCReference> = emptyList(),
-    val writeoffReasons: List<OneCReference> = emptyList()
-)
+    val writeoffReasons: List<OneCReference> = emptyList(),
+    val brands: List<OneCReference> = emptyList(),
+    val rubPerAccountingUnit: JsonElement? = null,
+    val accountingCurrency: String = ""
+) {
+    fun rubPerAccountingUnitValue(): Double {
+        val value = rubPerAccountingUnit ?: return 0.0
+        return runCatching {
+            when {
+                value.isJsonPrimitive && value.asJsonPrimitive.isNumber -> value.asDouble
+                value.isJsonPrimitive && value.asJsonPrimitive.isString ->
+                    value.asString.replace(',', '.').trim().toDoubleOrNull() ?: 0.0
+                else -> 0.0
+            }
+        }.getOrDefault(0.0)
+    }
+}

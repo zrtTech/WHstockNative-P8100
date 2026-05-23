@@ -9,6 +9,7 @@ import ru.whstock.app.core.common.JsonCodec
 import ru.whstock.app.data.api.WarehouseApi
 import ru.whstock.app.domain.model.AppSettings
 import java.util.concurrent.TimeUnit
+import java.util.UUID
 
 class ApiFactory(private val settingsRepository: SettingsRepository) {
 
@@ -49,6 +50,9 @@ class ApiFactory(private val settingsRepository: SettingsRepository) {
                         "Authorization",
                         Credentials.basic(settings.serverUser, settings.serverPassword)
                     )
+                }
+                if (chain.request().header("X-Correlation-Id").isNullOrBlank()) {
+                    requestBuilder.header("X-Correlation-Id", UUID.randomUUID().toString())
                 }
                 chain.proceed(requestBuilder.build())
             }

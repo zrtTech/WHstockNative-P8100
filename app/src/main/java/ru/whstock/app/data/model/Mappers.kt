@@ -1,7 +1,7 @@
 package ru.whstock.app.data.model
 
 import ru.whstock.app.core.common.JsonCodec
-import ru.whstock.app.core.common.WarehouseNames
+import ru.whstock.app.core.common.TextNormalizers
 import ru.whstock.app.data.api.CharacteristicDto
 import ru.whstock.app.data.api.ProductDto
 import ru.whstock.app.data.api.StockRowDto
@@ -22,13 +22,13 @@ import ru.whstock.app.domain.model.SyncState
 import ru.whstock.app.domain.model.WarehouseDocument
 
 fun StockRowDto.toDomain(): StockRow = StockRow(
-    warehouse = WarehouseNames.normalizeName(warehouse ?: wh.orEmpty()),
-    cell = cell ?: shelf.orEmpty(),
-    meters = meters ?: m ?: qty ?: 0.0
+    warehouse = TextNormalizers.normalizeWarehouse(warehouse ?: wh.orEmpty()),
+    cell = TextNormalizers.normalizeCell(cell ?: shelf.orEmpty()),
+    meters = TextNormalizers.normalizeMeters(meters ?: m ?: qty ?: 0.0)
 )
 
 fun CharacteristicDto.toDomain(): ProductCharacteristic = ProductCharacteristic(
-    uid = uid.orEmpty(),
+    uid = TextNormalizers.normalizeUid(uid).orEmpty(),
     name = name.orEmpty(),
     priceRub = priceRub ?: 0.0,
     stockRows = stockRows.orEmpty().map { it.toDomain() }
@@ -42,12 +42,13 @@ fun ProductDto.toDomain(): Product {
     }
     val resolvedImages = images ?: photos ?: gallery ?: emptyList()
     return Product(
-        uid = uid ?: id.orEmpty(),
-        articul = articul ?: article.orEmpty(),
+    uid = TextNormalizers.normalizeUid(uid ?: id).orEmpty(),
+    articul = TextNormalizers.normalizeArticle(articul ?: article.orEmpty()),
         name = name.orEmpty(),
         namePrint = namePrint ?: printName.orEmpty(),
         fullName = fullName ?: fullname.orEmpty(),
         priceRub = priceRub ?: price ?: 0.0,
+        priceUe = priceUe ?: 0.0,
         width = width.orEmpty(),
         composition = composition.orEmpty(),
         brand = brand.orEmpty(),
@@ -68,6 +69,7 @@ fun Product.toCacheEntity(cacheKey: String): ProductCacheEntity = ProductCacheEn
     namePrint = namePrint,
     fullName = fullName,
     priceRub = priceRub,
+    priceUe = priceUe,
     width = width,
     composition = composition,
     brand = brand,
@@ -87,6 +89,7 @@ fun ProductCacheEntity.toDomain(): Product = Product(
     namePrint = namePrint,
     fullName = fullName,
     priceRub = priceRub,
+    priceUe = priceUe,
     width = width,
     composition = composition,
     brand = brand,
@@ -95,12 +98,20 @@ fun ProductCacheEntity.toDomain(): Product = Product(
     ean13 = ean13,
     images = JsonCodec.fromJson<List<String>>(imagesJson).orEmpty(),
     stockRows = JsonCodec.fromJson<List<StockRow>>(stockRowsJson).orEmpty().map {
-        it.copy(warehouse = WarehouseNames.normalizeName(it.warehouse))
+        it.copy(
+            warehouse = TextNormalizers.normalizeWarehouse(it.warehouse),
+            cell = TextNormalizers.normalizeCell(it.cell),
+            meters = TextNormalizers.normalizeMeters(it.meters)
+        )
     },
     characteristics = JsonCodec.fromJson<List<ProductCharacteristic>>(characteristicsJson).orEmpty().map { characteristic ->
         characteristic.copy(
             stockRows = characteristic.stockRows.map { row ->
-                row.copy(warehouse = WarehouseNames.normalizeName(row.warehouse))
+                row.copy(
+                    warehouse = TextNormalizers.normalizeWarehouse(row.warehouse),
+                    cell = TextNormalizers.normalizeCell(row.cell),
+                    meters = TextNormalizers.normalizeMeters(row.meters)
+                )
             }
         )
     }

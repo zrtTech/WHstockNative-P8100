@@ -20,6 +20,16 @@ interface LogDao {
     @Query("SELECT * FROM app_logs ORDER BY timestamp DESC LIMIT 300")
     suspend fun getAll(): List<AppLogEntity>
 
+    @Query(
+        """
+        DELETE FROM app_logs
+        WHERE id NOT IN (
+            SELECT id FROM app_logs ORDER BY timestamp DESC, id DESC LIMIT :keepLatest
+        )
+        """
+    )
+    suspend fun trimToLatest(keepLatest: Int)
+
     @Query("DELETE FROM app_logs")
     suspend fun clear()
 }

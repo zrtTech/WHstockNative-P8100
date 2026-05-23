@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ночная тема: автоматически применяется при системном тёмном режиме на Android 10+ -->
+<resources>
+    <color name="surface">#1B1813</color>
+    <color name="surface_alt">#13110D</color>
+    <color name="surface_card">#23201A</color>
+    <color name="surface_info">#2A261D</color>
+    <color name="surface_inverse">#F5EDD7</color>
+    <color name="on_surface">#F5EDD7</color>
+    <color name="on_surface_variant">#B8B098</color>
+
+    <color name="text_primary">#F5EDD7</color>
+    <color name="text_secondary">#B8B098</color>
+    <color name="text_tertiary">#8E846B</color>
+    <color name="text_hint">#776F5E</color>
+    <color name="text_disabled">#5A5346</color>
+
+    <color name="divider">#3A3528</color>
+    <color name="divider_dark">#4B4435</color>
+    <color name="outline">#3A3528</color>
+
+    <color name="primary">#A4B1FF</color>
+    <color name="primary_light">#C5CCFF</color>
+    <color name="primary_dark">#7F8FE8</color>
+    <color name="on_primary">#0B1456</color>
+    <color name="primary_container">#2A3590</color>
+    <color name="on_primary_container">#E1E5FF</color>
+
+    <color name="secondary">#70D1C7</color>
+    <color name="secondary_container">#174C48</color>
+    <color name="tertiary">#F0B57F</color>
+    <color name="tertiary_container">#5A3418</color>
+    <color name="danger">#F0A39D</color>
+    <color name="danger_container">#5C211D</color>
+    <color name="success">#8ACD9A</color>
+    <color name="warning">#F0B761</color>
+    <color name="money_green">#8ACD9A</color>
+
+    <color name="cream_bg">#13110D</color>
+    <color name="cream_surface">#23201A</color>
+    <color name="cream_ink_1">#F5EDD7</color>
+    <color name="cream_ink_2">#B8B098</color>
+    <color name="cream_ink_3">#8E846B</color>
+    <color name="cream_line">#3A3528</color>
+    <color name="cream_line_soft">#2F2A20</color>
+    <color name="cream_bg_alt">#2F2A20</color>
+
+    <color name="kiosk_surface_light">#23201A</color>
+    <color name="manager_surface">#2A261D</color>
+    <color name="money_green_soft">#1E4A2A</color>
+    <color name="success_container">#1E4A2A</color>
+    <color name="warning_surface">#5A3418</color>
+    <color name="accent_soft">#2A3590</color>
+    <color name="accent_ink">#E1E5FF</color>
+    <color name="editable_field_surface">#242A58</color>
+    <color name="editable_field_stroke">#5662B8</color>
+    <color name="scan_active">#8ACD9A</color>
+    <color name="icon_muted">#B8B098</color>
+</resources>

@@ -1,9 +1,91 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" app:cardBackgroundColor="@color/surface_alt" app:cardCornerRadius="16dp" app:cardElevation="0dp" app:strokeColor="@color/divider" app:strokeWidth="1dp">
-<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:padding="10dp">
-<AutoCompleteTextView android:id="@+id/cut_warehouse" android:completionThreshold="0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="1.05" android:drawableEnd="@android:drawable/arrow_down_float" android:drawablePadding="6dp" android:hint="Склад" android:imeOptions="actionNext" android:inputType="textCapWords|textAutoCorrect" android:singleLine="true" />
-<EditText android:id="@+id/cut_meters" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="0.8" android:hint="Метраж" android:imeOptions="actionNext" android:inputType="numberDecimal" android:singleLine="true" />
-<EditText android:id="@+id/cut_cell" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="0.9" android:hint="Ячейка" android:imeOptions="actionDone" android:inputType="textCapCharacters|textNoSuggestions" android:singleLine="true" />
-<ImageButton android:id="@+id/remove_cut_button" android:layout_width="40dp" android:layout_height="40dp" android:background="@android:color/transparent" android:contentDescription="Удалить" android:padding="8dp" android:src="@android:drawable/ic_menu_delete" />
-</LinearLayout></com.google.android.material.card.MaterialCardView>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    app:cardBackgroundColor="@color/surface"
+    app:cardCornerRadius="14dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/divider"
+    app:strokeWidth="1dp">
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="12dp">
+
+        <AutoCompleteTextView
+            android:id="@+id/cut_warehouse"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1.05"
+            android:background="@drawable/bg_text_field"
+            android:completionThreshold="0"
+            android:drawableEnd="@drawable/ic_chevron_down"
+            android:drawableTint="@color/text_secondary"
+            android:drawablePadding="6dp"
+            android:hint="Склад"
+            android:imeOptions="actionNext"
+            android:inputType="textCapWords|textAutoCorrect"
+            android:minHeight="48dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="8dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_hint"
+            android:textSize="14sp" />
+
+        <EditText
+            android:id="@+id/cut_meters"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="0.8"
+            android:background="@drawable/bg_text_field"
+            android:hint="Метраж"
+            android:imeOptions="actionNext"
+            android:inputType="numberDecimal"
+            android:minHeight="48dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="8dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_hint"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/cut_cell"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="0.9"
+            android:background="@drawable/bg_text_field"
+            android:fontFamily="monospace"
+            android:hint="Ячейка"
+            android:imeOptions="actionDone"
+            android:inputType="textCapCharacters|textNoSuggestions"
+            android:minHeight="48dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="8dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_hint"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/remove_cut_button"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Удалить"
+            android:padding="10dp"
+            android:src="@drawable/ic_delete"
+            app:tint="@color/danger" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

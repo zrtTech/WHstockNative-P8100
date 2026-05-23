@@ -1,46 +1,122 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Cream Modern (Variant B) — тёплая кремовая база с indigo-акцентом.
+    Меньше нагрузки на глаза при многочасовой работе.
+-->
 <resources>
-    <color name="primary">#2563EB</color>
-    <color name="primary_dark">#1D4ED8</color>
-    <color name="primary_container">#DCEAFE</color>
-    <color name="secondary">#0F766E</color>
-    <color name="secondary_container">#D7F4EF</color>
-    <color name="success">#16A34A</color>
-    <color name="warning">#D97706</color>
-    <color name="warning_surface">#FFF3D6</color>
-    <color name="danger">#DC2626</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="surface_card">#FCFDFE</color>
-    <color name="surface_alt">#F3F6FB</color>
-    <color name="surface_info">#EDF5FF</color>
-    <color name="text_primary">#17202A</color>
-    <color name="text_secondary">#5B6676</color>
-    <color name="text_hint">#66758A</color>
-    <color name="divider">#E2E8F0</color>
-    <color name="divider_dark">#CBD5E1</color>
+    <!-- ─── Primary (Indigo) ─── -->
+    <color name="primary">#3B4DAE</color>
+    <color name="primary_dark">#26328A</color>
+    <color name="primary_light">#5B6CD6</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="primary_container">#E1E5FF</color>
+    <color name="on_primary_container">#1B2570</color>
+
+    <!-- ─── Secondary (Teal — приёмка) ─── -->
+    <color name="secondary">#127068</color>
+    <color name="on_secondary">#FFFFFF</color>
+    <color name="secondary_container">#CDEEEA</color>
+
+    <!-- ─── Tertiary (Amber) ─── -->
+    <color name="tertiary">#9B5E2C</color>
+    <color name="on_tertiary">#FFFFFF</color>
+    <color name="tertiary_container">#FBE3CB</color>
+
+    <!-- ─── Surface / Background ─── -->
+    <color name="surface">#FBF7EF</color>
+    <color name="surface_alt">#F2EBDC</color>
+    <color name="surface_card">#FFFCF6</color>
+    <color name="surface_info">#EEE7D7</color>
+    <color name="surface_inverse">#221E15</color>
+    <color name="on_surface">#1F1A12</color>
+    <color name="on_surface_variant">#56503F</color>
+
+    <!-- ─── Текст ─── -->
+    <color name="text_primary">#1F1A12</color>
+    <color name="text_secondary">#56503F</color>
+    <color name="text_tertiary">#7E7660</color>
+    <color name="text_hint">#9C9379</color>
+    <color name="text_disabled">#C4BBA1</color>
+
+    <!-- ─── Линии и разделители ─── -->
+    <color name="divider">#E5DCC4</color>
+    <color name="divider_dark">#CDC2A6</color>
+    <color name="outline">#CDC2A6</color>
+
+    <!-- ─── Семантика ─── -->
+    <color name="success">#246E40</color>
+    <color name="warning">#A86B14</color>
+    <color name="danger">#B0322B</color>
+    <color name="danger_container">#F7DCD9</color>
+    <color name="money_green">#1A6F39</color>
+
+    <!-- ─── Cream (карточка товара) ─── -->
+    <color name="cream_bg">#F6F1E8</color>
+    <color name="cream_surface">#FFFCF6</color>
+    <color name="cream_ink_1">#1F1A12</color>
+    <color name="cream_ink_2">#5A4F3D</color>
+    <color name="cream_ink_3">#8A7E69</color>
+    <color name="cream_line">#D9CDB6</color>
+    <color name="cream_line_soft">#EBE2CE</color>
+
+    <!-- ─── Киоск ─── -->
+    <color name="kiosk_bg_top">#2D3A87</color>
+    <color name="kiosk_bg_bottom">#1B2570</color>
+    <color name="kiosk_surface_overlay">#3D4DAE</color>
+    <color name="kiosk_surface_light">#FFFCF6</color>
+    <color name="kiosk_stroke">#6B7AD0</color>
+    <color name="kiosk_stroke_a4">#E5DCC4</color>
+    <color name="kiosk_scan_accent">#FFD69E</color>
+    <color name="kiosk_scan_accent_muted">#F0DBB8</color>
+    <color name="kiosk_text_subtle">#E5DCC4</color>
+    <color name="kiosk_text_dim">#D9E5F7</color>
+    <color name="kiosk_text_faint">#AAB8C8DE</color>
+    <color name="kiosk_on_overlay">#FFFFFF</color>
+    <color name="kiosk_outline_on_dark">#80FFFFFF</color>
+    <color name="kiosk_ripple_on_dark">#33FFFFFF</color>
+    <color name="kiosk_card_scrim">#1AFFFFFF</color>
+    <color name="kiosk_card_scrim_strong">#1FFFFFFF</color>
+    <color name="kiosk_collect_fill">#0F7B62</color>
+    <color name="kiosk_collect_fill_soft">#E6F4EA</color>
+    <color name="kiosk_collect_stroke">#157A5B</color>
+    <color name="kiosk_collect_text">#0B5D46</color>
+
+    <!-- ─── BottomNav tint ─── -->
+    <color name="bottom_nav_active">#3B4DAE</color>
+    <color name="bottom_nav_inactive">#7E7660</color>
+
+    <!-- ─── Preserved app-specific colors ─── -->
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
 
     <!-- Выбранное состояние (StockRowAdapter, списки) -->
-    <color name="selected_surface">#1A2196F3</color>
-    <color name="selected_text">#1565C0</color>
+    <color name="selected_surface">#1A3B4DAE</color>
+    <color name="selected_text">#1B2570</color>
 
     <!-- Карточка менеджера -->
-    <color name="manager_surface">#EDF6FF</color>
+    <color name="manager_surface">#EEE7D7</color>
 
-    <!-- Контейнерные цвета по типу раздела (светлые фоны для шапки списка документов) -->
-    <color name="danger_container">#FFE4E4</color>
-    <color name="success_container">#DCFCE7</color>
+    <!-- Дополнительные семантические -->
+    <color name="money_green_soft">#D4EDDA</color>
+    <color name="accent_soft">#E1E5FF</color>
+    <color name="accent_ink">#1B2570</color>
 
-    <!-- Киоск — поверхности и текст на тёмном фоне -->
-    <color name="kiosk_surface_overlay">#18FFFFFF</color>
-    <color name="kiosk_surface_light">#F0F8FF</color>
-    <color name="kiosk_stroke">#33FFFFFF</color>
-    <color name="kiosk_stroke_soft">#22FFFFFF</color>
-    <color name="kiosk_stroke_a4">#22AADDFF</color>
-    <color name="kiosk_text_muted">#B8C8DE</color>
-    <color name="kiosk_text_subtle">#99B8C8DE</color>
-    <color name="kiosk_text_login">#5599BB</color>
-    <color name="kiosk_scan_accent">#57E1FF</color>
-    <color name="kiosk_scan_accent_muted">#AA57E1FF</color>
+    <!-- Дополнительные цвета для bg_popup_menu и прочих drawables -->
+    <color name="success_container">#D4EDDA</color>
+    <color name="warning_surface">#FBE3CB</color>
+
+    <!-- Дополнительные kiosk-цвета из старого кода -->
+    <color name="kiosk_stroke_soft">#336B7AD0</color>
+    <color name="kiosk_text_muted">#D9CDB6</color>
+    <color name="kiosk_text_login">#5B6CD6</color>
+
+    <!-- Дополнительные cream из старого кода -->
+    <color name="cream_bg_alt">#EBE2CE</color>
+
+    <!-- Derived tokens for legacy widgets being aligned to Cream Modern -->
+    <color name="on_primary_subtle">#CCE8F4FF</color>
+    <color name="editable_field_surface">#143B4DAE</color>
+    <color name="editable_field_stroke">#403B4DAE</color>
+    <color name="scan_active">#246E40</color>
+    <color name="icon_muted">#56503F</color>
 </resources>

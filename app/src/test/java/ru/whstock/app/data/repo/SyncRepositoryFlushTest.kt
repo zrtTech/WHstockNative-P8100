@@ -96,6 +96,9 @@ class SyncRepositoryFlushTest {
     private fun successResponse(oneCRef: String?) =
         Response.success(SimpleResult(ok = true, oneCRef = oneCRef))
 
+    private fun queuedResponse() =
+        Response.success(SimpleResult(ok = true, queued = true, message = "queued", oneCRef = null))
+
     private fun errorResponse(code: Int) =
         Response.error<SimpleResult>(code, "{}".toResponseBody("application/json".toMediaType()))
 
@@ -109,7 +112,7 @@ class SyncRepositoryFlushTest {
 
         assertEquals(0 to 0, result)
         coVerify(exactly = 0) { documentRepository.getPendingOutbox() }
-        coVerify(exactly = 0) { api.postDocument(any(), any()) }
+        coVerify(exactly = 0) { api.postDocument(any(), any(), any()) }
     }
 
     @Test
@@ -119,7 +122,7 @@ class SyncRepositoryFlushTest {
         val result = sut.flushOutbox().getOrThrow()
 
         assertEquals(0 to 0, result)
-        coVerify(exactly = 0) { api.postDocument(any(), any()) }
+        coVerify(exactly = 0) { api.postDocument(any(), any(), any()) }
     }
 
     // ── MAX_SYNC_ATTEMPTS filter ───────────────────────────────────────────
@@ -133,7 +136,7 @@ class SyncRepositoryFlushTest {
         val result = sut.flushOutbox().getOrThrow()
 
         assertEquals(0 to 0, result)
-        coVerify(exactly = 0) { api.postDocument(any(), any()) }
+        coVerify(exactly = 0) { api.postDocument(any(), any(), any()) }
         coVerify(exactly = 0) { documentRepository.getDocument(any()) }
     }
 
@@ -146,7 +149,7 @@ class SyncRepositoryFlushTest {
         val result = sut.flushOutbox().getOrThrow()
 
         assertEquals(0 to 0, result)
-        coVerify(exactly = 0) { api.postDocument(any(), any()) }
+        coVerify(exactly = 0) { api.postDocument(any(), any(), any()) }
     }
 
     @Test
@@ -155,7 +158,7 @@ class SyncRepositoryFlushTest {
             outbox(docId = "doc-A", attempts = MAX_SYNC_ATTEMPTS - 1, idempotencyKey = "key-A")
         )
         coEvery { documentRepository.getDocument("doc-A") } returns document(id = "doc-A")
-        coEvery { api.postDocument(any(), any()) } returns successResponse("ref-A")
+        coEvery { api.postDocument(any(), any(), any()) } returns successResponse("ref-A")
 
         val result = sut.flushOutbox().getOrThrow()
 
@@ -170,7 +173,7 @@ class SyncRepositoryFlushTest {
             outbox(docId = "doc-A", idempotencyKey = "key-A")
         )
         coEvery { documentRepository.getDocument("doc-A") } returns document(id = "doc-A")
-        coEvery { api.postDocument(any(), any()) } returns successResponse("1c-ref-XYZ")
+        coEvery { api.postDocument(any(), any(), any()) } returns successResponse("1c-ref-XYZ")
 
         val (sent, errors) = sut.flushOutbox().getOrThrow()
 
@@ -187,7 +190,7 @@ class SyncRepositoryFlushTest {
             outbox(idempotencyKey = "k")
         )
         coEvery { documentRepository.getDocument(any()) } returns document()
-        coEvery { api.postDocument(any(), any()) } returns successResponse(null)
+        coEvery { api.postDocument(any(), any(), any()) } returns successResponse(null)
 
         sut.flushOutbox().getOrThrow()
 
@@ -204,14 +207,21 @@ class SyncRepositoryFlushTest {
             outbox(docId = "doc-A", idempotencyKey = "k")
         )
         coEvery { documentRepository.getDocument("doc-A") } returns document(id = "doc-A")
-        coEvery { api.postDocument(any(), any()) } returns errorResponse(500)
+        coEvery { api.postDocument(any(), any(), any()) } returns errorResponse(500)
 
         val (sent, errors) = sut.flushOutbox().getOrThrow()
 
         assertEquals(0, sent)
         assertEquals(1, errors)
         coVerify(exactly = 1) {
-            documentRepository.updateSyncState("doc-A", SyncState.ERROR, "HTTP 500")
+            documentRepository.updateSyncState(
+                "doc-A",
+                SyncState.ERROR,
+                match { it?.contains("HTTP 500") == true },
+                null,
+                match { it?.httpCode == 500 && it.serverCode == "HTTP_500" },
+                any()
+            )
         }
     }
 
@@ -221,14 +231,21 @@ class SyncRepositoryFlushTest {
             outbox(docId = "doc-A", idempotencyKey = "k")
         )
         coEvery { documentRepository.getDocument("doc-A") } returns document(id = "doc-A")
-        coEvery { api.postDocument(any(), any()) } throws java.net.SocketTimeoutException("timeout")
+        coEvery { api.postDocument(any(), any(), any()) } throws java.net.SocketTimeoutException("timeout")
 
         val (sent, errors) = sut.flushOutbox().getOrThrow()
 
         assertEquals(0, sent)
         assertEquals(1, errors)
         coVerify(exactly = 1) {
-            documentRepository.updateSyncState("doc-A", SyncState.ERROR, "Нет связи")
+            documentRepository.updateSyncState(
+                "doc-A",
+                SyncState.ERROR,
+                match { it?.contains("Нет связи") == true },
+                null,
+                match { it?.serverCode == "NETWORK_ERROR" && it.retryable },
+                any()
+            )
         }
     }
 
@@ -241,7 +258,7 @@ class SyncRepositoryFlushTest {
         )
         coEvery { documentRepository.getDocument("doc-A") } returns document(id = "doc-A")
         val keySlot = slot<String>()
-        coEvery { api.postDocument(capture(keySlot), any()) } returns successResponse("ref")
+        coEvery { api.postDocument(capture(keySlot), any(), any()) } returns successResponse("ref")
 
         sut.flushOutbox().getOrThrow()
 
@@ -255,7 +272,7 @@ class SyncRepositoryFlushTest {
         )
         coEvery { documentRepository.getDocument("doc-LEGACY") } returns document(id = "doc-LEGACY")
         val keySlot = slot<String>()
-        coEvery { api.postDocument(capture(keySlot), any()) } returns successResponse("ref")
+        coEvery { api.postDocument(capture(keySlot), any(), any()) } returns successResponse("ref")
 
         sut.flushOutbox().getOrThrow()
 
@@ -273,7 +290,7 @@ class SyncRepositoryFlushTest {
         )
         coEvery { documentRepository.getDocument("doc-X") } returns document(id = "doc-X")
         val keySlot = slot<String>()
-        coEvery { api.postDocument(capture(keySlot), any()) } returns successResponse("ref")
+        coEvery { api.postDocument(capture(keySlot), any(), any()) } returns successResponse("ref")
 
         sut.flushOutbox().getOrThrow()
 
@@ -287,9 +304,20 @@ class SyncRepositoryFlushTest {
         coEvery { documentRepository.getPendingOutbox() } returns listOf(
             outbox(docId = "doc-A", idempotencyKey = "k")
         )
-        coEvery { documentRepository.getDocument("doc-A") } returns document(id = "doc-A", type = DocumentType.MOVE)
+        coEvery { documentRepository.getDocument("doc-A") } returns document(id = "doc-A", type = DocumentType.MOVE).copy(
+            items = listOf(
+                DocumentItem(
+                    id = "i1",
+                    art = "A-1",
+                    timestamp = 1_700_000_000_000L,
+                    meters = 1.0,
+                    fromWarehouse = "A",
+                    toWarehouse = "B"
+                )
+            )
+        )
         val bodySlot = slot<PostDocumentRequest>()
-        coEvery { api.postDocument(any(), capture(bodySlot)) } returns successResponse("ref")
+        coEvery { api.postDocument(any(), any(), capture(bodySlot)) } returns successResponse("ref")
 
         sut.flushOutbox().getOrThrow()
 
@@ -310,8 +338,8 @@ class SyncRepositoryFlushTest {
         // Ghost rows accumulate as errors so the manager sees them in attention screen.
         assertEquals(0, sent)
         assertEquals(1, errors)
-        coVerify(exactly = 0) { api.postDocument(any(), any()) }
-        coVerify(exactly = 0) { documentRepository.updateSyncState(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { api.postDocument(any(), any(), any()) }
+        coVerify(exactly = 0) { documentRepository.updateSyncState(any(), any(), any(), any(), any(), any()) }
     }
 
     // ── mixed batch ────────────────────────────────────────────────────────
@@ -329,13 +357,13 @@ class SyncRepositoryFlushTest {
         coEvery { documentRepository.getDocument("ok-2") } returns document(id = "ok-2")
 
         coEvery {
-            api.postDocument(any(), match { it.data.id == "ok-1" })
+            api.postDocument(any(), any(), match { it.data.id == "ok-1" })
         } returns successResponse("ref-1")
         coEvery {
-            api.postDocument(any(), match { it.data.id == "ok-2" })
+            api.postDocument(any(), any(), match { it.data.id == "ok-2" })
         } returns successResponse("ref-2")
         coEvery {
-            api.postDocument(any(), match { it.data.id == "fail-1" })
+            api.postDocument(any(), any(), match { it.data.id == "fail-1" })
         } returns errorResponse(503)
 
         val (sent, errors) = sut.flushOutbox().getOrThrow()
@@ -345,6 +373,38 @@ class SyncRepositoryFlushTest {
         coVerify(exactly = 0) { documentRepository.getDocument("dead") }
         coVerify(exactly = 1) { documentRepository.updateSyncState("ok-1", SyncState.SENT, oneCRef = "ref-1") }
         coVerify(exactly = 1) { documentRepository.updateSyncState("ok-2", SyncState.SENT, oneCRef = "ref-2") }
-        coVerify(exactly = 1) { documentRepository.updateSyncState("fail-1", SyncState.ERROR, "HTTP 503") }
+        coVerify(exactly = 1) {
+            documentRepository.updateSyncState(
+                "fail-1",
+                SyncState.ERROR,
+                match { it?.contains("HTTP 503") == true },
+                null,
+                match { it?.httpCode == 503 && it.serverCode == "HTTP_503" },
+                any()
+            )
+        }
+    }
+
+    @Test
+    fun `2xx queued response without oneCRef marks QUEUED_ON_SERVER and does not count as sent or error`() = runTest {
+        coEvery { documentRepository.getPendingOutbox() } returns listOf(
+            outbox(docId = "doc-A", idempotencyKey = "k")
+        )
+        coEvery { documentRepository.getDocument("doc-A") } returns document(id = "doc-A")
+        coEvery { api.postDocument(any(), any(), any()) } returns queuedResponse()
+
+        val (sent, errors) = sut.flushOutbox().getOrThrow()
+
+        assertEquals(0, sent)
+        assertEquals(0, errors)
+        coVerify(exactly = 1) {
+            documentRepository.updateSyncState(
+                "doc-A",
+                SyncState.QUEUED_ON_SERVER,
+                oneCRef = null,
+                errorInfo = match { it.serverCode == "QUEUED_ON_SERVER" },
+                payloadJson = any()
+            )
+        }
     }
 }

@@ -7,6 +7,7 @@ data class Product(
     val namePrint: String = "",
     val fullName: String = "",
     val priceRub: Double = 0.0,
+    val priceUe: Double = 0.0,
     val width: String = "",
     val composition: String = "",
     val brand: String = "",

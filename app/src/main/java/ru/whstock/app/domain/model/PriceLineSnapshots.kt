@@ -15,6 +15,21 @@ data class PriceLineSnapshots(
     val docCurrency: String
 ) {
     companion object {
+        fun fromUeAmounts(newUe: Double, oldUe: Double, settings: AppSettings): PriceLineSnapshots {
+            val rate = settings.rubPerAccountingUnit
+            val newRub = newUe * rate
+            val oldRub = oldUe * rate
+            val docCurrency = settings.oneCAccountingCurrency.ifBlank { "UE" }
+            return PriceLineSnapshots(
+                rubNewFormatted = String.format(Locale.US, "%.2f", newRub),
+                rubOldFormatted = String.format(Locale.US, "%.2f", oldRub),
+                ueNewFormatted = String.format(Locale.US, "%.6f", newUe),
+                ueOldFormatted = String.format(Locale.US, "%.6f", oldUe),
+                fxRateFormatted = String.format(Locale.US, "%.8f", rate),
+                docCurrency = docCurrency
+            )
+        }
+
         fun fromRubAmounts(newRub: Double, oldRub: Double, settings: AppSettings): Result<PriceLineSnapshots> {
             val rate = settings.rubPerAccountingUnit
             if (rate <= 0.0) {

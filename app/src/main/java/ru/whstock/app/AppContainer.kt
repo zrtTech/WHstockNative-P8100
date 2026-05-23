@@ -18,6 +18,7 @@ import ru.whstock.app.data.repo.ReferenceRepository
 import ru.whstock.app.data.repo.SettingsRepository
 import ru.whstock.app.data.repo.SyncRepository
 import ru.whstock.app.data.repo.SyncScheduler
+import ru.whstock.app.data.repo.UiStateRepository
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -45,6 +46,7 @@ class AppContainer(context: Context) {
     val referenceRepository = ReferenceRepository(apiFactory, settingsRepository, logRepository)
     val printRepository = PrintRepository(apiFactory, settingsRepository, logRepository)
     val syncRepository = SyncRepository(apiFactory, documentRepository, settingsRepository, logRepository)
+    val uiStateRepository = UiStateRepository(database.uiStateDao())
 
     init {
         // Evict stale product cache entries on startup (7-day TTL)

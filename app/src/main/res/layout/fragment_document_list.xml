@@ -5,60 +5,74 @@
     android:layout_height="match_parent"
     android:background="@color/surface_alt"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="20dp">
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/header_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:cardCornerRadius="20dp"
-        app:cardElevation="0dp">
+        app:cardBackgroundColor="@color/surface"
+        app:cardCornerRadius="24dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/divider"
+        app:strokeWidth="1dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="18dp">
+            android:padding="22dp">
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/section_chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/documents_section_chip"
-                android:textColor="@android:color/white"
-                android:textStyle="bold" />
+                android:textColor="@color/on_primary"
+                android:textStyle="bold"
+                android:textSize="12sp"
+                android:letterSpacing="0.0"
+                app:chipCornerRadius="20dp"
+                app:chipMinHeight="32dp"
+                app:ensureMinTouchTargetSize="false" />
 
             <TextView
                 android:id="@+id/section_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="14dp"
                 android:text="Приёмка"
                 android:textColor="@color/text_primary"
-                android:textSize="24sp"
-                android:textStyle="bold" />
+                android:textSize="28sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif"
+                android:letterSpacing="0.0" />
 
             <TextView
                 android:id="@+id/summary_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:text="Активных: 0 • Завершённых: 0"
-                android:textColor="@color/text_secondary" />
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp" />
 
             <EditText
                 android:id="@+id/search_input"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_surface_card"
+                android:layout_marginTop="18dp"
+                android:background="@drawable/bg_text_field"
                 android:hint="@string/hint_search_documents"
-                android:padding="14dp" />
+                android:textColorHint="@color/text_hint"
+                android:padding="16dp"
+                android:textSize="15sp"
+                android:minHeight="52dp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="16dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
@@ -68,14 +82,18 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
                     android:layout_weight="1"
-                    android:text="Поиск товара" />
+                    android:minHeight="52dp"
+                    android:text="Карточка товара"
+                    app:cornerRadius="16dp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/create_button"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Создать документ" />
+                    android:minHeight="52dp"
+                    android:text="Создать документ"
+                    app:cornerRadius="16dp" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -84,17 +102,21 @@
         android:id="@+id/empty_view"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="24dp"
         android:gravity="center"
         android:text="@string/empty_documents"
         android:textColor="@color/text_secondary"
+        android:textSize="14sp"
         android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/list"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="14dp"
-        android:layout_weight="1" />
-
+        android:layout_marginTop="16dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingBottom="16dp" />
 </LinearLayout>
+
+

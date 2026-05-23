@@ -22,140 +22,163 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="10dp">
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="10dp">
 
-            <com.google.android.material.chip.Chip
-                android:id="@+id/doc_type_chip"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="0dp"
-                android:minHeight="40dp"
-                android:text="Приёмка"
-                android:textAllCaps="true"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                app:chipBackgroundColor="@color/secondary"
-                app:chipCornerRadius="20dp"
-                app:chipMinHeight="40dp"
-                app:ensureMinTouchTargetSize="false" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/doc_back_button"
+                style="@style/Widget.Material3.Button.IconButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:contentDescription="К списку документов"
+                android:visibility="visible"
+                app:icon="@drawable/ic_arrow_back"
+                app:iconSize="22dp"
+                app:iconTint="@color/text_primary" />
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/doc_name"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/doc_type_chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="10dp"
+                        android:minHeight="32dp"
+                        android:text="Приёмка"
+                        android:textAllCaps="true"
+                        android:textColor="@color/on_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:chipBackgroundColor="@color/secondary"
+                        app:chipCornerRadius="16dp"
+                        app:chipMinHeight="32dp"
+                        app:ensureMinTouchTargetSize="false" />
+
+                    <TextView
+                        android:id="@+id/doc_counter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_surface_card"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="0 строк"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/doc_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/doc_meta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/doc_back_button"
+                    android:id="@+id/complete_doc_button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:minHeight="44dp"
+                    android:text="Завершить" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/sync_doc_button"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minHeight="36dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:minHeight="44dp"
+                    android:text="В 1С" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/cancel_1c_button"
+                    style="@style/Widget.Material3.Button.IconButton"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
                     android:minWidth="0dp"
-                    android:text="← К списку"
-                    android:visibility="visible" />
+                    android:minHeight="0dp"
+                    android:contentDescription="Отменить проведение в 1С"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_close"
+                    app:iconSize="20dp"
+                    app:iconTint="@color/warning" />
 
-                <TextView
-                    android:id="@+id/doc_counter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:background="@drawable/bg_surface_card"
-                    android:paddingStart="10dp"
-                    android:paddingTop="6dp"
-                    android:paddingEnd="10dp"
-                    android:paddingBottom="6dp"
-                    android:text="Записей: 0"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <TextView
-                    android:id="@+id/doc_name"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/complete_doc_button"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minHeight="36dp"
-                        android:text="Завершить" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/sync_doc_button"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:minHeight="36dp"
-                        android:text="В 1С" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/cancel_1c_button"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:minHeight="36dp"
-                        android:text="Отменить в 1С"
-                        android:visibility="gone" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/delete_doc_button"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:minHeight="36dp"
-                        android:text="Удалить документ" />
-
-                </LinearLayout>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/delete_doc_button"
+                    style="@style/Widget.Material3.Button.IconButton"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:contentDescription="Удалить документ"
+                    app:icon="@drawable/ic_delete"
+                    app:iconSize="20dp"
+                    app:iconTint="@color/danger" />
 
             </LinearLayout>
 
             <TextView
-                android:id="@+id/doc_status"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/doc_meta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp"
-                android:visibility="gone" />
-
-            <TextView
                 android:id="@+id/closed_doc_notice"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="0.35"
                 android:background="@drawable/bg_surface_card"
                 android:padding="10dp"
                 android:text="Документ закрыт. Для изменения строк сначала откройте его снова."
@@ -165,7 +188,7 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Двухколоночное тело: 38% ввод / 62% список -->
+    <!-- Двухколоночное тело: слева поиск/остатки/строки, справа основная форма -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -174,12 +197,12 @@
         android:baselineAligned="false"
         android:orientation="horizontal">
 
-        <!-- Левая колонка: скан-поле вверху + форма ввода -->
+        <!-- Левая колонка: поиск, остатки и строки документа -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginEnd="10dp"
-            android:layout_weight="0.38"
+            android:layout_weight="0.42"
             android:orientation="vertical">
 
             <!-- Скан-поле: всегда видно, не скроллится -->
@@ -241,10 +264,107 @@
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/stock_preview_list"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:nestedScrollingEnabled="false" />
+                android:layout_height="150dp"
+                android:nestedScrollingEnabled="true"
+                android:overScrollMode="ifContentScrolls" />
 
-            <!-- Форма: тип-специфичные поля, скроллируемые -->
+            <!-- Строки документа: вторичный блок под остатками -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="8dp"
+                android:layout_weight="1"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/divider"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:text="Строки документа"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@color/surface_alt"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="8dp"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="0.28"
+                            android:text="Артикул"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="0.44"
+                            android:text="Наименование"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="0.28"
+                            android:gravity="end"
+                            android:text="Действия"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/items_empty_view"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:gravity="center"
+                        android:text="Строк пока нет"
+                        android:textColor="@color/text_secondary"
+                        android:visibility="gone" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/items_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_marginTop="4dp"
+                        android:layout_weight="1" />
+
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+        </LinearLayout>
+
+        <!-- Правая колонка: основная форма заполнения строки -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.78"
+            android:orientation="vertical">
+
+            <!-- Форма: тип-специфичные поля, скроллируемые только если экран физически ниже нормы -->
             <androidx.core.widget.NestedScrollView
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -255,6 +375,20 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/editor_mode_header"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:background="@drawable/bg_editor_mode_header_new"
+                        android:drawablePadding="10dp"
+                        android:gravity="center_vertical"
+                        android:letterSpacing="0.04"
+                        android:padding="14dp"
+                        android:textColor="@color/on_primary"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
 
                     <LinearLayout
                         android:id="@+id/editor_input_panel"
@@ -293,7 +427,7 @@
                                         <TextView
                                             android:layout_width="wrap_content"
                                             android:layout_height="wrap_content"
-                                            android:text="Наименование для печати"
+                                            android:text="Наименование"
                                             android:textColor="@color/text_secondary"
                                             android:textSize="12sp"
                                             android:textStyle="bold" />
@@ -418,13 +552,14 @@
                                                 android:textSize="12sp"
                                                 android:textStyle="bold" />
 
-                                            <EditText
+                                            <android.widget.AutoCompleteTextView
                                                 android:id="@+id/brand_input"
                                                 android:layout_width="match_parent"
                                                 android:layout_height="wrap_content"
                                                 android:layout_marginTop="4dp"
-                                                android:hint="Название бренда"
-                                                android:inputType="textCapWords|textAutoCorrect"
+                                                android:completionThreshold="1"
+                                                android:hint="Бренд из 1С"
+                                                android:inputType="textCapWords|textNoSuggestions"
                                                 android:singleLine="true" />
 
                                         </LinearLayout>
@@ -476,10 +611,10 @@
 
                                     <ImageView
                                         android:id="@+id/receive_photo_preview"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
+                                        android:layout_width="144dp"
+                                        android:layout_height="88dp"
                                         android:layout_marginTop="6dp"
-                                        android:adjustViewBounds="true"
+                                        android:adjustViewBounds="false"
                                         android:background="@drawable/bg_surface_card"
                                         android:contentDescription="Фото приёмки"
                                         android:scaleType="centerCrop"
@@ -537,15 +672,6 @@
                                         android:layout_marginTop="6dp"
                                         android:orientation="vertical" />
 
-                                    <com.google.android.material.button.MaterialButton
-                                        android:id="@+id/add_cut_button"
-                                        style="@style/Widget.Material3.Button.OutlinedButton"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="6dp"
-                                        android:minHeight="36dp"
-                                        android:text="Добавить отрез" />
-
                                 </LinearLayout>
 
                                 <!-- MOVE: подсказка пока товар не найден -->
@@ -583,7 +709,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:completionThreshold="0"
-                                        android:drawableEnd="@android:drawable/arrow_down_float"
+                                        android:drawableEnd="@drawable/ic_chevron_down"
                                         android:drawablePadding="6dp"
                                         android:hint="Склад откуда"
                                         android:inputType="textCapWords|textAutoCorrect"
@@ -604,7 +730,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="6dp"
                                         android:completionThreshold="0"
-                                        android:drawableEnd="@android:drawable/arrow_down_float"
+                                        android:drawableEnd="@drawable/ic_chevron_down"
                                         android:drawablePadding="6dp"
                                         android:hint="Склад куда"
                                         android:inputType="textCapWords|textAutoCorrect"
@@ -644,7 +770,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:completionThreshold="0"
-                                        android:drawableEnd="@android:drawable/arrow_down_float"
+                                        android:drawableEnd="@drawable/ic_chevron_down"
                                         android:drawablePadding="6dp"
                                         android:hint="Склад документа"
                                         android:inputType="textCapWords|textAutoCorrect"
@@ -693,7 +819,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:completionThreshold="0"
-                                        android:drawableEnd="@android:drawable/arrow_down_float"
+                                        android:drawableEnd="@drawable/ic_chevron_down"
                                         android:drawablePadding="6dp"
                                         android:hint="Склад документа"
                                         android:inputType="textCapWords|textAutoCorrect"
@@ -762,19 +888,30 @@
                 </LinearLayout>
             </androidx.core.widget.NestedScrollView>
 
-            <!-- Кнопки сохранения: закреплены внизу левой колонки -->
+            <!-- Кнопки сохранения: закреплены внизу основной формы -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:layout_marginBottom="28dp"
                 android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/add_cut_button"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="0.58"
+                    android:minHeight="44dp"
+                    android:text="Добавить отрез" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/save_item_button"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
+                    android:layout_weight="1.1"
                     android:minHeight="44dp"
                     android:text="Сохранить строку" />
 
@@ -791,101 +928,6 @@
             </LinearLayout>
 
         </LinearLayout>
-
-        <!-- Правая колонка: список строк документа -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="0.62"
-            app:cardBackgroundColor="@color/surface"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:strokeColor="@color/divider"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingBottom="6dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Строки документа"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                </LinearLayout>
-
-                <!-- Заголовки колонок -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@color/surface_alt"
-                    android:orientation="horizontal"
-                    android:paddingStart="12dp"
-                    android:paddingEnd="8dp"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="0.22"
-                        android:text="Артикул"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="0.40"
-                        android:text="Наименование"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="0.38"
-                        android:gravity="end"
-                        android:text="Действия"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/items_empty_view"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:gravity="center"
-                    android:text="Строк пока нет"
-                    android:textColor="@color/text_secondary"
-                    android:visibility="gone" />
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/items_list"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_marginTop="4dp"
-                    android:layout_weight="1" />
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
     </LinearLayout>
 

@@ -2,19 +2,27 @@ package ru.whstock.app.ui.product
 
 import android.os.Bundle
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.EditText
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import android.graphics.Color
+import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -29,6 +37,7 @@ import kotlinx.coroutines.launch
 import ru.whstock.app.MainActivity
 import ru.whstock.app.R
 import ru.whstock.app.ui.showCharacteristicPicker
+import ru.whstock.app.core.common.BrandRules
 import ru.whstock.app.core.common.CompositionValidator
 import ru.whstock.app.core.common.ImagePayloads
 import ru.whstock.app.core.common.TextNormalizers
@@ -36,18 +45,19 @@ import ru.whstock.app.core.common.WarehouseNames
 import ru.whstock.app.core.common.setSafeOnClickListener
 import ru.whstock.app.core.scanner.ScanConsumer
 import ru.whstock.app.databinding.DialogInlineEditBinding
+import ru.whstock.app.databinding.DialogMoveOrWriteoffBinding
+import ru.whstock.app.databinding.DialogPriceEditBinding
 import ru.whstock.app.databinding.DialogStockRowEditBinding
 import ru.whstock.app.databinding.FragmentProductCardBinding
 import ru.whstock.app.domain.model.AppSettings
 import ru.whstock.app.domain.model.Product
 import ru.whstock.app.domain.model.StockRow
-import ru.whstock.app.domain.model.DocumentType
-import ru.whstock.app.domain.model.DocumentItem
-import ru.whstock.app.domain.model.PriceLineSnapshots
-import ru.whstock.app.domain.usecase.AutoDocumentGenerator
+import ru.whstock.app.domain.usecase.ChangePreviewBuilder
+import ru.whstock.app.ui.BrandFieldHelper
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.adapter.StockRowAdapter
 import ru.whstock.app.ui.appContainer
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -106,13 +116,17 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         // Фото открывается по нажатию на строку заголовка
         binding.photoToggleRow?.setOnClickListener { togglePhotoSection() }
         binding.exitCustomerManagerButton.setSafeOnClickListener {
-            mainViewModel.enableTemporaryManagerMode(false)
-            renderManagerState()
+            confirmManagerExit {
+                mainViewModel.enableTemporaryManagerMode(false)
+                renderManagerState()
+            }
         }
         binding.keepOpenButton.setSafeOnClickListener { pauseAutoClose() }
         binding.printLabelButton.setSafeOnClickListener { printClientLabel() }
         binding.printHangerButton.setSafeOnClickListener { printHanger() }
         binding.syncButton.setSafeOnClickListener { syncProduct() }
+        binding.queueButton.setSafeOnClickListener { openQueueSheet() }
+        binding.managerSearchButton.setSafeOnClickListener { showManagerSearchDialog() }
         binding.editButton.setSafeOnClickListener { editProduct() }
         binding.addStockButton.setSafeOnClickListener { editStockRow(null) }
         binding.photoCameraButton.setSafeOnClickListener { takeProductPhoto.launch(null) }
@@ -122,14 +136,17 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         binding.photoNextButton.setSafeOnClickListener { shiftPhoto(1) }
         setupInlineEditors()
 
-        requireActivity().onBackPressedDispatcher.addCallback(
-            viewLifecycleOwner,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (isManagerMode() &&
+                    (mainViewModel.currentProductDirty.value || mainViewModel.pendingQueueSize() > 0)
+                ) {
+                    confirmManagerExit { closeCard() }
+                } else {
                     closeCard()
                 }
             }
-        )
+        })
 
         viewLifecycleOwner.lifecycleScope.launch {
             mainViewModel.currentProduct.collect { product ->
@@ -146,6 +163,15 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             mainViewModel.currentProductDirty.collect { renderManagerState() }
         }
         viewLifecycleOwner.lifecycleScope.launch {
+            mainViewModel.managerSessionEdits.collect { renderManagerState() }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            mainViewModel.pendingQueue.collect { renderManagerState() }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            mainViewModel.attentionCount.collect { renderManagerState() }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
             appContainer.settingsRepository.settingsFlow.collect { settings ->
                 currentSettings = settings
                 applyFieldVisibility(settings)
@@ -156,7 +182,16 @@ class ProductCardFragment : Fragment(), ScanConsumer {
 
     override fun onScan(code: String) {
         if (isManagerMode()) {
-            Toast.makeText(requireContext(), "Сканирование отключено, пока открыт менеджерский режим", Toast.LENGTH_SHORT).show()
+            // Бесшовный режим: если есть несохранённые правки — отправляем без диалога,
+            // затем сразу загружаем новый товар. Менеджер сканирует один товар за другим.
+            if (mainViewModel.currentProductDirty.value && !syncInFlight) {
+                lifecycleScope.launch {
+                    performSyncSilent()
+                    searchAndShow(code)
+                }
+            } else {
+                searchAndShow(code)
+            }
             return
         }
         searchAndShow(code)
@@ -166,18 +201,55 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         rememberKnownCells(product.stockRows)
         applyFieldVisibility(currentSettings)
         binding.productName.text = product.namePrint.ifBlank { product.name.ifBlank { product.articul } }
-        binding.priceRub.text = if (product.priceRub > 0) String.format("%.2f ₽", product.priceRub) else "Цена не указана"
-        binding.articulValue.text = "Артикул: ${product.articul}"
-        binding.widthValue.text = "Ширина: ${product.width.ifBlank { "—" }}"
-        binding.compValue.text = "Состав: ${product.composition.ifBlank { "—" }}"
-        binding.brandValue.text = "Бренд: ${product.brand.ifBlank { "—" }}"
-        binding.densityValue.text = "Плотность: ${product.density.ifBlank { "—" }}"
-        binding.charValue.text = "Характеристика: ${product.selectedCharacteristicName ?: "—"}"
+        renderPriceBlock(product)
+
+        // Cream-theme: эйбоу-лейбл уже задан в XML, поэтому в значение пишем без префикса.
+        // Старые phone-layouts (без чипов) ниже подменяют префиксом если нужно.
+        val isChipLayout = isChipLayout()
+        binding.articulValue.text = if (isChipLayout) product.articul else "Артикул: ${product.articul}"
+        binding.widthValue.text = if (isChipLayout) {
+            product.width.ifBlank { "—" } + if (product.width.isNotBlank()) " см" else ""
+        } else "Ширина: ${product.width.ifBlank { "—" }}"
+        binding.compValue.text = if (isChipLayout) product.composition.ifBlank { "—" } else "Состав: ${product.composition.ifBlank { "—" }}"
+        binding.brandValue.text = if (isChipLayout) product.brand.ifBlank { "—" } else "Бренд: ${product.brand.ifBlank { "—" }}"
+        binding.densityValue.text = if (isChipLayout) {
+            product.density.ifBlank { "—" } + if (product.density.isNotBlank()) " г/м²" else ""
+        } else "Плотность: ${product.density.ifBlank { "—" }}"
+        binding.charValue.text = if (isChipLayout) {
+            product.selectedCharacteristicName ?: "—"
+        } else "Характеристика: ${product.selectedCharacteristicName ?: "—"}"
         binding.charValue.isVisible = !product.selectedCharacteristicName.isNullOrBlank()
+
+        // Сводка остатков (3 числа) — только в cream-layout-ах
+        val totalMeters = product.stockRows.sumOf { it.meters }
+        val locationsCount = product.stockRows.count { it.meters > 0.001 }
+        val totalValue = totalMeters * product.priceRub
+        binding.summaryMeters?.text = String.format("%.2f", totalMeters)
+        binding.summaryLocations?.text = locationsCount.toString()
+        binding.summaryValue?.text = String.format("≈ %,.0f ₽", totalValue).replace(',', ' ')
+        binding.totalValue?.text = String.format("%,.2f ₽", totalValue).replace(',', ' ')
         binding.stockSummary.text = buildStockSummary(product.stockRows)
         stockAdapter.submitList(product.stockRows.sortedByDescending { it.meters })
         renderPhotoGallery(product)
         renderManagerState()
+    }
+
+    private fun renderPriceBlock(product: Product) {
+        val rate = currentSettings.rubPerAccountingUnit
+        if (isManagerMode() && product.priceUe > 0 && rate > 0) {
+            // Менеджер видит у.е. как основную цену + ₽ строкой ниже
+            binding.priceUe?.isVisible = true
+            binding.priceUe?.text = String.format("%.2f у.е.", product.priceUe)
+            binding.priceRubSecondary?.isVisible = true
+            binding.priceRubSecondary?.text = "= ${String.format("%,.2f", product.priceRub).replace(',', ' ')} ₽  ·  курс $rate"
+            binding.priceRub.isVisible = false
+        } else {
+            // Клиент или нет курса — только рубли
+            binding.priceUe?.isVisible = false
+            binding.priceRubSecondary?.isVisible = false
+            binding.priceRub.isVisible = true
+            binding.priceRub.text = if (product.priceRub > 0) String.format("%,.2f ₽", product.priceRub).replace(',', ' ') else "—"
+        }
     }
 
     private fun buildStockSummary(rows: List<StockRow>): String {
@@ -196,7 +268,9 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         val managerVisible = persistentManager || temporaryManager
         val dirty = mainViewModel.currentProductDirty.value
 
-        binding.managerStateCard.isVisible = managerVisible
+        // BUGFIX: manager state card hides stock info — always hidden.
+        // Manager action buttons below (syncButton, editButton, etc.) remain visible.
+        binding.managerStateCard.isVisible = false
         binding.managerStateTitle.text = if (persistentManager) "Режим менеджера" else "Временный доступ менеджера"
         binding.managerStateText.text = buildString {
             append("Нажимайте на цену, поля товара и строки остатков, чтобы менять данные.")
@@ -212,9 +286,28 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         binding.pendingChangesText.isVisible = managerVisible && dirty
 
         binding.syncButton.isVisible = managerVisible
-        binding.syncButton.text = if (dirty) "Отправить изменения в 1С" else "Синхронизировать с 1С"
+        // Кнопка disabled когда нечего отправлять — визуально ясно, что изменений нет.
+        // Не disabled при syncInFlight — этим управляет performSync().
+        if (!syncInFlight) {
+            binding.syncButton.isEnabled = dirty
+            val accumulative = currentSettings.accumulativeMode
+            if (!dirty) {
+                binding.syncButton.text = "Изменений нет"
+            } else {
+                val label = if (accumulative) "Добавить в очередь" else "Отправить в 1С"
+                val ssb = SpannableStringBuilder("● $label")
+                ssb.setSpan(ForegroundColorSpan(Color.parseColor("#FF4444")), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                binding.syncButton.text = ssb
+            }
+        }
+
+        // Кнопка очереди — только в накопительном режиме когда что-то накоплено
+        val queueSize = mainViewModel.pendingQueue.value.size
+        binding.queueButton.isVisible = managerVisible && currentSettings.accumulativeMode && queueSize > 0
+        binding.queueButton.text = "Очередь ($queueSize)"
         binding.editButton.isVisible = managerVisible
         binding.addStockButton.isVisible = managerVisible
+        binding.managerSearchButton.isVisible = managerVisible
         binding.photoCameraButton.isVisible = managerVisible
         binding.photoFileButton.isVisible = managerVisible
         binding.clearPhotoButton.isVisible = managerVisible && product?.pendingPhotoBase64 != null
@@ -223,10 +316,113 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         // Хангер только менеджеру — клиентам не нужен
         binding.printHangerButton.isVisible = managerVisible
 
+        // Визуальная индикация редактируемых полей — только в режиме менеджера
+        applyEditableFieldStyle(managerVisible)
+        stockAdapter.setManagerMode(managerVisible)
+
+        // Денежные итоги — только менеджеру
+        binding.summaryValueBlock?.isVisible = managerVisible
+        binding.summaryValueDivider?.isVisible = managerVisible
+        binding.totalValueBlock?.isVisible = managerVisible
+
+        // Счётчик правок в текущей сессии — виден только когда менеджер залогинен
+        val edits = mainViewModel.managerSessionEdits.value
+        val attention = mainViewModel.attentionCount.value
+        binding.sessionStats.isVisible =
+            managerVisible && (edits > 0 || dirty || queueSize > 0 || attention > 0)
+        val warningColor = ContextCompat.getColor(requireContext(), R.color.warning)
+        val dangerColor = ContextCompat.getColor(requireContext(), R.color.danger)
+        val statsText = SpannableStringBuilder()
+        if (edits > 0) {
+            statsText.append("Сессия: $edits ${pluralEdits(edits)}")
+        }
+        if (dirty) {
+            if (statsText.isNotEmpty()) statsText.append("  •  ")
+            val dotStart = statsText.length
+            statsText.append("● несохранено")
+            statsText.setSpan(ForegroundColorSpan(Color.parseColor("#FF4444")), dotStart, dotStart + 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (queueSize > 0) {
+            if (statsText.isNotEmpty()) statsText.append("  •  ")
+            val qStart = statsText.length
+            statsText.append("⏳ Очередь: $queueSize")
+            statsText.setSpan(ForegroundColorSpan(warningColor), qStart, statsText.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            statsText.setSpan(StyleSpan(android.graphics.Typeface.BOLD), qStart, statsText.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (attention > 0) {
+            if (statsText.isNotEmpty()) statsText.append("  •  ")
+            val aStart = statsText.length
+            statsText.append("⚠ $attention требуют внимания")
+            statsText.setSpan(ForegroundColorSpan(dangerColor), aStart, statsText.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            statsText.setSpan(StyleSpan(android.graphics.Typeface.BOLD), aStart, statsText.length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        binding.sessionStats.text = statsText
+        // Тап по строке статуса при наличии застрявших документов → экран «Требуют внимания».
+        if (attention > 0) {
+            binding.sessionStats.isClickable = true
+            binding.sessionStats.setOnClickListener {
+                (requireActivity() as? MainActivity)?.openAttention()
+            }
+        } else {
+            binding.sessionStats.isClickable = false
+            binding.sessionStats.setOnClickListener(null)
+        }
+
         if (managerVisible) {
             stopAutoClose()
         } else if (product != null) {
             startAutoClose()
+        }
+
+        // Перерисовываем блок цены — он зависит от режима менеджера
+        product?.let { renderPriceBlock(it) }
+    }
+
+    /**
+     * Применяет/убирает визуальный стиль редактируемого поля.
+     * В режиме менеджера — синий фон + иконка карандаша.
+     * В режиме киоска — прозрачный фон, без иконок.
+     */
+    private fun applyEditableFieldStyle(managerMode: Boolean) {
+        if (_binding == null) return
+        val chipLayout = isChipLayout()
+        // В cream-layout-ах (с чипами) у каждого значения уже есть фон-чип.
+        // Не накладываем bg_editable_field поверх — только иконку карандаша.
+        val editBg: Drawable? = if (managerMode && !chipLayout) {
+            ContextCompat.getDrawable(requireContext(), R.drawable.bg_editable_field)
+        } else null
+
+        val editIcon: Drawable? = if (managerMode) {
+            ContextCompat.getDrawable(requireContext(), R.drawable.ic_edit_small)?.also { icon ->
+                icon.setBounds(0, 0, icon.intrinsicWidth, icon.intrinsicHeight)
+            }
+        } else null
+
+        val density = resources.displayMetrics.density
+        val padH = if (managerMode && !chipLayout) (10 * density).toInt() else 0
+        val padV = if (managerMode && !chipLayout) (6 * density).toInt() else 0
+        val padEnd = if (managerMode && !chipLayout) (36 * density).toInt() else 0
+
+        // В chip-layout трогаем только название и цену (они вне чипов),
+        // в плоском layout — все 7 полей.
+        val editableFields: List<TextView> = if (chipLayout) {
+            listOfNotNull(binding.productName, binding.priceRub, binding.priceUe, binding.priceRubSecondary)
+        } else {
+            listOf(
+                binding.productName,
+                binding.priceRub,
+                binding.articulValue,
+                binding.widthValue,
+                binding.compValue,
+                binding.brandValue,
+                binding.densityValue
+            )
+        }
+        for (field in editableFields) {
+            field.background = editBg
+            field.setCompoundDrawables(null, null, editIcon, null)
+            field.compoundDrawablePadding = if (managerMode) (6 * density).toInt() else 0
+            field.setPadding(padH, padV, padEnd, padV)
         }
     }
 
@@ -243,16 +439,84 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     private fun setupInlineEditors() {
         binding.productName.setOnClickListener { maybeEditProductField(ProductField.NAME_PRINT) }
         binding.priceRub.setOnClickListener { maybeEditProductField(ProductField.PRICE) }
+        binding.priceUe?.setOnClickListener { maybeEditProductField(ProductField.PRICE) }
+        binding.priceRubSecondary?.setOnClickListener { maybeEditProductField(ProductField.PRICE) }
         binding.articulValue.setOnClickListener { maybeEditProductField(ProductField.ARTICUL) }
         binding.widthValue.setOnClickListener { maybeEditProductField(ProductField.WIDTH) }
         binding.compValue.setOnClickListener { maybeEditProductField(ProductField.COMPOSITION) }
         binding.brandValue.setOnClickListener { maybeEditProductField(ProductField.BRAND) }
         binding.densityValue.setOnClickListener { maybeEditProductField(ProductField.DENSITY) }
+
+        // В cream-layout-ах чип-контейнер тоже должен реагировать на тап (вся область чипа кликабельна)
+        binding.articulChip?.setOnClickListener { maybeEditProductField(ProductField.ARTICUL) }
+        binding.widthChip?.setOnClickListener { maybeEditProductField(ProductField.WIDTH) }
+        binding.compChip?.setOnClickListener { maybeEditProductField(ProductField.COMPOSITION) }
+        binding.brandChip?.setOnClickListener { maybeEditProductField(ProductField.BRAND) }
+        binding.densityChip?.setOnClickListener { maybeEditProductField(ProductField.DENSITY) }
     }
 
     private fun maybeEditProductField(field: ProductField) {
         if (!isManagerMode()) return
         val product = mainViewModel.currentProduct.value ?: return
+
+        // PRICE: специальный диалог с у.е. и рублями
+        if (field == ProductField.PRICE) {
+            val rate = currentSettings.rubPerAccountingUnit
+            if (rate <= 0) {
+                Toast.makeText(requireContext(), "Укажите курс у.е. в настройках", Toast.LENGTH_LONG).show()
+                return
+            }
+            val priceDialogBinding = DialogPriceEditBinding.inflate(layoutInflater)
+            priceDialogBinding.rateLabel.text = "Курс: $rate ₽ / у.е."
+
+            val currentUe = product.priceUe
+            val currentRub = product.priceRub
+            priceDialogBinding.priceUeInput.setText(if (currentUe > 0) String.format(Locale.US, "%.4f", currentUe) else "")
+            priceDialogBinding.priceRubInput.setText(if (currentRub > 0) String.format(Locale.US, "%.2f", currentRub) else "")
+
+            var isUpdating = false
+            priceDialogBinding.priceUeInput.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (isUpdating) return
+                    val ue = s?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: return
+                    isUpdating = true
+                    priceDialogBinding.priceRubInput.setText(String.format(Locale.US, "%.2f", ue * rate))
+                    isUpdating = false
+                }
+            })
+            priceDialogBinding.priceRubInput.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (isUpdating) return
+                    val rub = s?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: return
+                    isUpdating = true
+                    priceDialogBinding.priceUeInput.setText(String.format(Locale.US, "%.4f", rub / rate))
+                    isUpdating = false
+                }
+            })
+
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Установить цену")
+                .setView(priceDialogBinding.root)
+                .setPositiveButton("Сохранить") { _, _ ->
+                    val newUe = priceDialogBinding.priceUeInput.text.toString().replace(',', '.').toDoubleOrNull()
+                    if (newUe == null || newUe <= 0) {
+                        Toast.makeText(requireContext(), "Введите корректную цену", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    val newRub = newUe * rate
+                    val updated = product.copy(priceUe = newUe, priceRub = newRub)
+                    mainViewModel.setCurrentProduct(updated)
+                    renderProduct(updated)
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+            return
+        }
+
         val dialogBinding = DialogInlineEditBinding.inflate(layoutInflater)
         val input = dialogBinding.inlineEditInput
 
@@ -260,10 +524,20 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         input.imeOptions = EditorInfo.IME_ACTION_DONE
         input.setText(field.read(product))
 
-        if (field == ProductField.ARTICUL || field == ProductField.BRAND) {
+        if (field == ProductField.ARTICUL) {
             dialogBinding.inlineEditNote.isVisible = true
             dialogBinding.inlineEditNote.text = "Значение будет сохранено заглавными буквами."
             input.setText(field.read(product).uppercase())
+        }
+
+        if (field == ProductField.BRAND) {
+            dialogBinding.inlineEditNote.isVisible = true
+            dialogBinding.inlineEditNote.text = if (currentSettings.allowNewBrands) {
+                "Выберите бренд из 1С или введите новый вручную."
+            } else {
+                "Выберите бренд из справочника 1С. Новые бренды запрещены в настройках."
+            }
+            BrandFieldHelper.configure(input, currentSettings.knownBrands)
         }
 
         if (field == ProductField.COMPOSITION) {
@@ -308,7 +582,16 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                 val raw = input.text?.toString().orEmpty().trim()
                 val normalized = when (field) {
                     ProductField.COMPOSITION -> CompositionValidator.normalize(raw)
-                    ProductField.ARTICUL, ProductField.BRAND -> raw.uppercase()
+                    ProductField.ARTICUL -> raw.uppercase()
+                    ProductField.BRAND -> {
+                        when (val result = BrandRules.validate(raw, currentSettings.knownBrands, currentSettings.allowNewBrands)) {
+                            is BrandRules.Result.Valid -> result.value
+                            is BrandRules.Result.Invalid -> {
+                                input.error = result.message
+                                return@setOnClickListener
+                            }
+                        }
+                    }
                     ProductField.PRICE -> raw.replace(',', '.')
                     else -> raw
                 }
@@ -374,7 +657,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         }
         // Если photoToggleRow скрыт (0dp, visibility=gone) — фото не грузим (планшет-ландшафт)
         val toggleRow = binding.photoToggleRow
-        if (toggleRow == null || (toggleRow.width == 0 && toggleRow.height == 0)) {
+        if (toggleRow.width == 0 && toggleRow.height == 0) {
             binding.photoStatus.text = photoStatusBase
             // Не грузим фото — экономим ресурсы
         } else {
@@ -503,8 +786,9 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             val result = appContainer.printRepository.printClientLabel(product)
             binding.printLabelButton.isEnabled = true
             binding.printLabelButton.text = getString(R.string.btn_print_label)
-            val msg = if (result.isSuccess) getString(R.string.success_label_sent)
-                      else result.exceptionOrNull()?.message ?: getString(R.string.error_print_failed)
+            val msg = result.getOrNull()?.message
+                ?: result.exceptionOrNull()?.message
+                ?: getString(R.string.error_print_failed)
             Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
         }
     }
@@ -517,8 +801,9 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             val result = appContainer.printRepository.printHanger(product)
             binding.printHangerButton.isEnabled = true
             binding.printHangerButton.text = getString(R.string.btn_print_hanger)
-            val msg = if (result.isSuccess) getString(R.string.success_hanger_sent)
-                      else result.exceptionOrNull()?.message ?: getString(R.string.error_print_failed)
+            val msg = result.getOrNull()?.message
+                ?: result.exceptionOrNull()?.message
+                ?: getString(R.string.error_print_failed)
             Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
         }
     }
@@ -527,126 +812,416 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         if (syncInFlight) return
         val product = mainViewModel.currentProduct.value ?: return
         val baseline = mainViewModel.currentProductBaseline.value
+
+        val preview = ChangePreviewBuilder.build(baseline, product)
+        if (preview.isEmpty) {
+            Toast.makeText(requireContext(), "Нет изменений для отправки", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (currentSettings.accumulativeMode && baseline != null) {
+            // Накопительный режим: складываем правку в очередь, не отправляем сразу.
+            mainViewModel.addToQueue(baseline, product)
+            // Локально считаем "сохранённым" чтобы dirty=false, можно сканировать дальше.
+            mainViewModel.markCurrentProductSynced(product.copy(pendingPhotoBase64 = null))
+            renderProduct(product.copy(pendingPhotoBase64 = null))
+            Toast.makeText(
+                requireContext(),
+                "✓ В очередь (${mainViewModel.pendingQueue.value.size}) — сканируйте следующий",
+                Toast.LENGTH_SHORT
+            ).show()
+            renderManagerState()
+            return
+        }
+
+        // Бесшовный режим: без диалога, сразу отправляем — менеджер видит результат через
+        // зелёный баннер + счётчик правок в сессии.
+        performSync()
+    }
+
+    /**
+     * Диалог поиска товара по артикулу для менеджера. В киоске поиск идёт через скан/inline-поле,
+     * но в менеджерском режиме на ProductCardFragment скан-buffer не работает (карточка открыта).
+     * Эта кнопка даёт менеджеру явный путь: ввёл артикул → нашёл → переключился на новый товар.
+     */
+    private fun showManagerSearchDialog() {
+        val input = EditText(requireContext()).apply {
+            hint = "Артикул или штрихкод"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            textSize = 20f
+            setSelectAllOnFocus(true)
+        }
+        val container = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 0)
+            addView(input)
+        }
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Найти товар")
+            .setView(container)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Найти", null)
+            .create()
+        dialog.setOnShowListener {
+            input.requestFocus()
+            val submit: () -> Unit = {
+                val code = input.text?.toString().orEmpty().trim()
+                if (code.isBlank()) {
+                    input.error = "Введите артикул"
+                } else {
+                    dialog.dismiss()
+                    // Если есть несохранённые правки — сохраним их и затем переключимся
+                    if (mainViewModel.currentProductDirty.value && !syncInFlight) {
+                        lifecycleScope.launch {
+                            performSyncSilent()
+                            searchAndShow(code)
+                        }
+                    } else {
+                        searchAndShow(code)
+                    }
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() }
+            input.setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                    submit(); true
+                } else false
+            }
+        }
+        dialog.show()
+    }
+
+    private fun openQueueSheet() {
+        // Отправка делегируется централизованной идемпотентной логике в MainViewModel,
+        // чтобы flush из очереди, из выхода и из logout вели себя одинаково.
+        QueueDialogFragment().show(parentFragmentManager, QueueDialogFragment.TAG)
+    }
+
+    /**
+     * Единый guard выхода из режима менеджера. Защищает и текущую несохранённую правку,
+     * и накопленную очередь. Никогда не теряет данные молча.
+     *  - Нет очереди: поведение как раньше (диалог по текущему товару).
+     *  - Есть очередь: диалог с тремя действиями — отправить всё / выйти сохранив очередь / остаться.
+     */
+    private fun confirmManagerExit(onProceed: () -> Unit) {
+        val dirty = mainViewModel.currentProductDirty.value
+        val queueSize = mainViewModel.pendingQueueSize()
+
+        if (queueSize == 0) {
+            if (dirty) {
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Несохранённые изменения")
+                    .setMessage("Вы изменили товар. Отправить в 1С перед выходом?")
+                    .setPositiveButton("Отправить") { _, _ ->
+                        lifecycleScope.launch {
+                            performSync()
+                            onProceed()
+                        }
+                    }
+                    .setNegativeButton("Выйти без сохранения") { _, _ -> onProceed() }
+                    .setNeutralButton("Остаться", null)
+                    .show()
+            } else {
+                onProceed()
+            }
+            return
+        }
+
+        val lines = mutableListOf<String>()
+        if (dirty) lines += "• текущий товар изменён и не отправлен"
+        lines += "• в очереди $queueSize ${pluralEdits(queueSize)}"
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Неотправленные изменения")
+            .setMessage("Есть неотправленные данные:\n${lines.joinToString("\n")}\n\nЧто сделать?")
+            .setPositiveButton("Отправить всё в 1С") { _, _ ->
+                lifecycleScope.launch {
+                    if (dirty) performSyncSilent()
+                    val (_, fail) = mainViewModel.flushPendingQueue()
+                    renderManagerState()
+                    if (fail == 0 &&
+                        mainViewModel.pendingQueueSize() == 0 &&
+                        !mainViewModel.currentProductDirty.value
+                    ) {
+                        onProceed()
+                    } else {
+                        Toast.makeText(
+                            requireContext(),
+                            "Часть правок не отправлена — очередь сохранена",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+            .setNegativeButton("Выйти, сохранив очередь") { _, _ ->
+                // Чтобы не потерять текущую правку — кладём её в очередь перед выходом.
+                val baseline = mainViewModel.currentProductBaseline.value
+                val product = mainViewModel.currentProduct.value
+                if (dirty && baseline != null && product != null) {
+                    mainViewModel.addToQueue(baseline, product)
+                    mainViewModel.markCurrentProductSynced(product.copy(pendingPhotoBase64 = null))
+                }
+                onProceed()
+            }
+            .setNeutralButton("Остаться", null)
+            .show()
+    }
+
+    /**
+     * Тихая отправка без баннеров/Toast — для случая, когда менеджер сканирует
+     * следующий товар, а текущий имел несохранённые изменения.
+     *
+     * При сбое push (нет связи с middleware): документы остатков/цены уже сохранены
+     * в outbox и доедут через WorkManager. Метаданные (название/фото/бренд) кладём
+     * в pendingQueue с флагом documentsCreated=true — повторный push пройдёт при
+     * следующем flush очереди, дублирования документов не будет.
+     */
+    private suspend fun performSyncSilent() {
+        val product = mainViewModel.currentProduct.value ?: return
+        if (mainViewModel.currentProductBaseline.value == null) return
+        val baseline = mainViewModel.currentProductBaseline.value
+        if (ChangePreviewBuilder.build(baseline, product).isEmpty) return
+        syncInFlight = true
+        try {
+            applyEditToOutbox(product, baseline!!)
+            mainViewModel.markCurrentProductSynced(product.copy(pendingPhotoBase64 = null))
+            mainViewModel.incrementSessionEdits()
+        } catch (e: Exception) {
+            // Документы в outbox — WorkManager доставит при восстановлении сети.
+            // Метаданные не ушли — сохраняем в очередь только под push-retry.
+            mainViewModel.addToQueueWithDocsCreated(baseline!!, product)
+            mainViewModel.markCurrentProductSynced(product.copy(pendingPhotoBase64 = null))
+            Toast.makeText(
+                requireContext(),
+                "Нет связи — правка сохранена в очереди (${mainViewModel.pendingQueueSize()})",
+                Toast.LENGTH_LONG
+            ).show()
+        } finally {
+            syncInFlight = false
+        }
+    }
+
+    /**
+     * Общая логика сохранения: документы остатков/цены (локально, в outbox) + push метаданных.
+     * Делегирована в [MainViewModel.applyEdit], чтобы немедленная отправка, flush очереди и
+     * выход/logout использовали одну реализацию (документы создаются до сетевого push).
+     */
+    private suspend fun applyEditToOutbox(product: Product, baseline: Product) {
+        mainViewModel.applyEdit(product, baseline)
+    }
+
+    private fun showSyncPreviewDialog(
+        preview: ChangePreviewBuilder.Preview,
+        onConfirm: () -> Unit
+    ) {
+        val message = buildString {
+            if (preview.totalDocsCount > 0) {
+                append("Будут созданы документы 1С (${preview.totalDocsCount}):\n\n")
+                preview.priceLine?.let { append("• ").append(it).append('\n') }
+                preview.stockLines.forEach { append("• ").append(it).append('\n') }
+            }
+            if (preview.metadataLines.isNotEmpty()) {
+                if (isNotEmpty()) append('\n')
+                append("Карточка товара:\n")
+                preview.metadataLines.forEach { append("• изменено поле «").append(it).append("»\n") }
+            }
+            if (preview.photoChanged) {
+                if (isNotEmpty()) append('\n')
+                append("• обновлено фото\n")
+            }
+        }.trim()
+
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Подтвердите отправку в 1С")
+            .setMessage(message)
+            .setPositiveButton("Отправить") { _, _ -> onConfirm() }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun performSync() {
+        if (syncInFlight) return
+        val product = mainViewModel.currentProduct.value ?: return
+        val baseline = mainViewModel.currentProductBaseline.value ?: return
         syncInFlight = true
         binding.syncButton.isEnabled = false
         binding.syncButton.text = "Отправка..."
         lifecycleScope.launch {
-            val result = appContainer.productRepository.pushProductChanges(product)
-            if (result.isSuccess) {
-                var totalDocs = 0
-
-                if (baseline != null) {
-                    // Авто-документы для изменений остатков (WRITEOFF / STOCKIN / MOVE)
-                    val stockResult = AutoDocumentGenerator(appContainer.documentRepository).generate(
-                        articul = product.articul,
-                        uid = product.uid,
-                        oldRows = baseline.stockRows,
-                        newRows = product.stockRows
-                    )
-                    totalDocs += stockResult.totalCount
-
-                    // Авто-документ для изменения цены → 1С: УстановкаЦенТоваров
-                    val priceDiff = kotlin.math.abs(product.priceRub - baseline.priceRub)
-                    if (priceDiff > 0.001 && product.priceRub > 0) {
-                        val settings = appContainer.settingsRepository.getSettings()
-                        val snaps = PriceLineSnapshots.fromRubAmounts(
-                            product.priceRub,
-                            baseline.priceRub,
-                            settings
-                        ).fold(
-                            onSuccess = { it },
-                            onFailure = { err ->
-                                Toast.makeText(
-                                    requireContext(),
-                                    "Авто-документ цены не создан: ${err.message ?: "проверьте курс в настройках 1С"}",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                                null
-                            }
-                        )
-                        if (snaps != null) {
-                            val docId = appContainer.documentRepository.createDocument(
-                                DocumentType.PRICE, "Авто-цена ${product.articul}"
-                            )
-                            appContainer.documentRepository.saveItem(
-                                docId,
-                                DocumentItem(
-                                    id = java.util.UUID.randomUUID().toString(),
-                                    art = product.articul,
-                                    uid = product.uid,
-                                    timestamp = System.currentTimeMillis(),
-                                    newPrice = snaps.rubNewFormatted,
-                                    oldPrice = snaps.rubOldFormatted,
-                                    priceDocCurrency = snaps.docCurrency,
-                                    priceFxRate = snaps.fxRateFormatted,
-                                    priceRubSnapshot = snaps.rubNewFormatted,
-                                    priceUeSnapshot = snaps.ueNewFormatted,
-                                    priceOldRubSnapshot = snaps.rubOldFormatted,
-                                    priceOldUeSnapshot = snaps.ueOldFormatted
-                                )
-                            )
-                            appContainer.documentRepository.closeAndQueueSync(docId, DocumentType.PRICE)
-                            totalDocs++
-                        }
-                    }
-                }
-
-                if (totalDocs > 0) {
-                    Toast.makeText(
-                        requireContext(),
-                        "Создано авто-документов: $totalDocs",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-
+            try {
+                applyEditToOutbox(product, baseline)
                 val synced = product.copy(pendingPhotoBase64 = null)
                 mainViewModel.markCurrentProductSynced(synced)
+                mainViewModel.incrementSessionEdits()
                 renderProduct(synced)
+                // Зелёный баннер успеха (вместо длинного списка документов)
+                Toast.makeText(
+                    requireContext(),
+                    "✓ Сохранено — сканируйте следующий товар",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    requireContext(),
+                    "Не удалось отправить: ${e.message ?: "ошибка"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                syncInFlight = false
+                renderManagerState()
             }
-            Toast.makeText(
-                requireContext(),
-                if (result.isSuccess) "Изменения отправлены в 1С" else result.exceptionOrNull()?.message,
-                Toast.LENGTH_LONG
-            ).show()
-            syncInFlight = false
-            binding.syncButton.isEnabled = true
-            binding.syncButton.text = "Синхронизировать"
         }
     }
 
     private fun editProduct() {
         val product = mainViewModel.currentProduct.value ?: return
-        val container = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 16, 32, 0)
+        val container = GridLayout(requireContext()).apply {
+            columnCount = 2
+            setPadding(24.dp(), 0, 24.dp(), 0)
         }
+        val rate = currentSettings.rubPerAccountingUnit
         val art = createField("Артикул", product.articul, container)
-        val name = createField("Наименование для печати", product.namePrint.ifBlank { product.name }, container)
-        val fullName = createField("Полное наименование", product.fullName, container)
-        val price = createField("Цена, ₽", product.priceRub.toString(), container, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val name = createField("Наименование", product.namePrint.ifBlank { product.name }, container)
+        val initialUe = when {
+            product.priceUe > 0.0 -> product.priceUe
+            rate > 0.0 && product.priceRub > 0.0 -> product.priceRub / rate
+            else -> 0.0
+        }
+        val priceUe = createField(
+            bulkPriceUeLabel(rate),
+            if (initialUe > 0.0) String.format(Locale.US, "%.4f", initialUe) else "",
+            container,
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        )
+        val priceRub = createField(
+            "Цена, ₽",
+            if (product.priceRub > 0.0) String.format(Locale.US, "%.2f", product.priceRub) else "",
+            container,
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        )
         val width = createField("Ширина", product.width, container)
         val comp = createField("Состав", product.composition, container)
-        val brand = createField("Бренд", product.brand, container)
+        val brand = createAutocompleteField(
+            label = "Бренд",
+            value = product.brand,
+            root = container,
+            choices = currentSettings.knownBrands
+        )
         val density = createField("Плотность", product.density, container)
-        MaterialAlertDialogBuilder(requireContext())
+
+        bindBulkPriceConversion(priceUe, priceRub, rate)
+        bindBulkCompositionFormatting(comp)
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Массовая правка полей")
             .setView(container)
-            .setPositiveButton("Сохранить") { _, _ ->
+            .setPositiveButton("Сохранить", null)
+            .setNegativeButton("Отмена", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val normalizedComposition = CompositionValidator.normalize(comp.text.toString().trim())
+                if (!CompositionValidator.isValid(normalizedComposition)) {
+                    comp.error = "Сумма состава должна быть 100%"
+                    return@setOnClickListener
+                }
+                val validatedBrand = when (val result = BrandRules.validate(
+                    brand.text.toString(),
+                    currentSettings.knownBrands,
+                    currentSettings.allowNewBrands
+                )) {
+                    is BrandRules.Result.Valid -> result.value
+                    is BrandRules.Result.Invalid -> {
+                        brand.error = result.message
+                        return@setOnClickListener
+                    }
+                }
+
+                val newUe = priceUe.text.toString().replace(',', '.').toDoubleOrNull()
+                val newRubInput = priceRub.text.toString().replace(',', '.').toDoubleOrNull()
+                val newRub = when {
+                    newUe != null && newUe > 0.0 && rate > 0.0 -> newUe * rate
+                    newRubInput != null && newRubInput > 0.0 -> newRubInput
+                    else -> {
+                        priceUe.error = "Введите цену"
+                        priceRub.error = "Введите цену"
+                        return@setOnClickListener
+                    }
+                }
+
                 val updated = product.copy(
                     articul = art.text.toString().trim().uppercase(),
                     namePrint = name.text.toString().trim(),
-                    fullName = fullName.text.toString().trim(),
-                    priceRub = price.text.toString().replace(',', '.').toDoubleOrNull() ?: product.priceRub,
+                    priceUe = if (newUe != null && newUe > 0.0) newUe else if (rate > 0.0) newRub / rate else product.priceUe,
+                    priceRub = newRub,
                     width = width.text.toString().trim(),
-                    composition = CompositionValidator.normalize(comp.text.toString().trim()),
-                    brand = brand.text.toString().trim().uppercase(),
+                    composition = normalizedComposition,
+                    brand = validatedBrand,
                     density = density.text.toString().trim()
                 )
                 mainViewModel.setCurrentProduct(updated)
                 renderProduct(updated)
+                dialog.dismiss()
             }
-            .setNegativeButton("Отмена", null)
-            .show()
+        }
+
+        dialog.show()
+    }
+
+    private fun bindBulkPriceConversion(priceUe: EditText, priceRub: EditText, rate: Double) {
+        if (rate <= 0.0) {
+            priceUe.hint = "Курс не задан"
+            return
+        }
+        val currency = currentSettings.oneCAccountingCurrency.ifBlank { "UE" }
+        val source = if (currentSettings.rubPerAccountingUnitFromOneC) "из 1С" else "вручную"
+        priceUe.hint = "Курс $source: ${formatRate(rate)} ₽/$currency"
+        var updating = false
+        priceUe.doAfterTextChanged {
+            if (updating) return@doAfterTextChanged
+            val ue = it?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: return@doAfterTextChanged
+            updating = true
+            priceRub.setText(String.format(Locale.US, "%.2f", ue * rate))
+            priceRub.setSelection(priceRub.text?.length ?: 0)
+            updating = false
+        }
+        priceRub.doAfterTextChanged {
+            if (updating) return@doAfterTextChanged
+            val rub = it?.toString()?.replace(',', '.')?.toDoubleOrNull() ?: return@doAfterTextChanged
+            updating = true
+            priceUe.setText(String.format(Locale.US, "%.4f", rub / rate))
+            priceUe.setSelection(priceUe.text?.length ?: 0)
+            updating = false
+        }
+    }
+
+    private fun bulkPriceUeLabel(rate: Double): String {
+        if (rate <= 0.0) return "Цена, у.е."
+        val currency = currentSettings.oneCAccountingCurrency.ifBlank { "UE" }
+        val source = if (currentSettings.rubPerAccountingUnitFromOneC) "1С" else "ручн."
+        return "Цена, $currency • ${formatRate(rate)} ₽/$currency $source"
+    }
+
+    private fun formatRate(rate: Double): String =
+        String.format(Locale.US, "%.4f", rate).trimEnd('0').trimEnd('.')
+
+    private fun bindBulkCompositionFormatting(input: EditText) {
+        input.setText(CompositionValidator.normalize(input.text?.toString().orEmpty()))
+        var formatting = false
+        input.doAfterTextChanged {
+            if (formatting) return@doAfterTextChanged
+            val current = input.text?.toString().orEmpty()
+            val cursor = input.selectionStart.coerceAtLeast(0)
+            val formatted = CompositionValidator.formatInput(current, cursor)
+            if (formatted.text != current) {
+                formatting = true
+                input.setText(formatted.text)
+                input.setSelection(formatted.cursor.coerceAtMost(input.text?.length ?: 0))
+                formatting = false
+            }
+            input.error = if (CompositionValidator.isValid(input.text?.toString().orEmpty())) null else "Сумма состава должна быть 100%"
+        }
     }
 
     private fun maybeEditStockRow(row: StockRow) {
@@ -656,12 +1231,28 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     private fun editStockRow(existing: StockRow?) {
         val product = mainViewModel.currentProduct.value ?: return
         val dialogBinding = DialogStockRowEditBinding.inflate(layoutInflater)
+
+        // ── Список складов из настроек: «Склад», «Магазин», «Розница»… ──
         val warehouses = buildWarehouseChoices(existing?.warehouse)
         val warehouseAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, warehouses)
         dialogBinding.warehouseSpinner.setAdapter(warehouseAdapter)
-        // Pre-fill with existing warehouse name (or first in list)
         val preselected = existing?.warehouse?.takeIf { it.isNotBlank() } ?: warehouses.firstOrNull().orEmpty()
         dialogBinding.warehouseSpinner.setText(preselected, false)
+        dialogBinding.warehouseSpinner.keyListener = null  // запрет ввода с клавиатуры
+        // Раскрытие списка при нажатии на поле — менеджер сразу видит все варианты
+        dialogBinding.warehouseSpinner.setOnClickListener { dialogBinding.warehouseSpinner.showDropDown() }
+        dialogBinding.warehouseSpinner.setOnFocusChangeListener { v, hasFocus ->
+            if (hasFocus) (v as? android.widget.AutoCompleteTextView)?.showDropDown()
+        }
+
+        // ── Автокомплит ячеек: знаем стеллажи AA1..AA6, AB1..AB6 → подсказка по префиксу ──
+        val knownCells = currentSettings.knownCells
+            .map { TextNormalizers.normalizeCell(it) }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val cellAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, knownCells)
+        dialogBinding.cellInput.setAdapter(cellAdapter)
+        dialogBinding.cellInput.threshold = 1
         dialogBinding.cellInput.setText(existing?.cell.orEmpty())
         dialogBinding.metersInput.setText(existing?.meters?.takeIf { it > 0.0 }?.let(::formatMetersForInput).orEmpty())
 
@@ -698,31 +1289,241 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                     Toast.makeText(requireContext(), "Выберите склад", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                if (meters == null || meters <= 0.0) {
-                    dialogBinding.metersInput.error = "Введите метраж"
+                if (!isKnownCell(cell)) {
+                    dialogBinding.cellInput.error = "Выберите ячейку из справочника 1С"
                     return@setOnClickListener
                 }
-                val row = StockRow(warehouse = warehouse, cell = cell, meters = meters)
-                val updatedRows = product.stockRows.toMutableList().apply {
+
+                // Метраж пуст или 0 → трактуем как «всё ушло» из этой строки.
+                // Для существующей: тот же путь, что и кнопка «Удалить» — списать/переместить.
+                // Для новой: ругаемся, новую с 0 м нет смысла создавать.
+                val isEffectivelyZero = meters == null || meters <= 0.0001
+                if (isEffectivelyZero) {
                     if (existing == null) {
-                        add(row)
+                        dialogBinding.metersInput.error = "Введите метраж"
+                        return@setOnClickListener
+                    }
+                    if (existing.meters > 0.001) {
+                        dialog.dismiss()
+                        askMoveOrWriteoff(
+                            fromRow = existing,
+                            metersGone = existing.meters,
+                            currentProduct = product,
+                            onResolved = { targetRowOrNull ->
+                                applyStockChange(
+                                    product = product,
+                                    existing = existing,
+                                    updatedExisting = null,
+                                    moveTarget = targetRowOrNull
+                                )
+                            }
+                        )
                     } else {
-                        val index = indexOf(existing)
-                        if (index >= 0) set(index, row)
+                        applyStockChange(product, existing, null, null)
+                        dialog.dismiss()
+                    }
+                    return@setOnClickListener
+                }
+
+                val safeMeters = meters!!
+                val row = StockRow(warehouse = warehouse, cell = cell, meters = safeMeters)
+
+                // Если редактируется существующая строка и метраж УМЕНЬШИЛСЯ — спрашиваем
+                // куда делся метраж: списано или перемещено. Это явный путь для генератора.
+                if (existing != null) {
+                    val diff = existing.meters - safeMeters
+                    if (diff > 0.001) {
+                        dialog.dismiss()
+                        askMoveOrWriteoff(
+                            fromRow = existing,
+                            metersGone = diff,
+                            currentProduct = product,
+                            onResolved = { targetRowOrNull ->
+                                applyStockChange(
+                                    product = product,
+                                    existing = existing,
+                                    updatedExisting = row,
+                                    moveTarget = targetRowOrNull
+                                )
+                            }
+                        )
+                        return@setOnClickListener
                     }
                 }
-                val updated = product.copy(stockRows = updatedRows)
-                mainViewModel.setCurrentProduct(updated)
-                renderProduct(updated)
+
+                applyStockChange(
+                    product = product,
+                    existing = existing,
+                    updatedExisting = row,
+                    moveTarget = null
+                )
                 dialog.dismiss()
             }
             if (existing != null) {
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                    val updated = product.copy(stockRows = product.stockRows.filterNot { it == existing })
-                    mainViewModel.setCurrentProduct(updated)
-                    renderProduct(updated)
-                    dialog.dismiss()
+                    // Удаление строки — спрашиваем «списано или перемещено», только если в строке был метраж
+                    if (existing.meters > 0.001) {
+                        dialog.dismiss()
+                        askMoveOrWriteoff(
+                            fromRow = existing,
+                            metersGone = existing.meters,
+                            currentProduct = product,
+                            onResolved = { targetRowOrNull ->
+                                applyStockChange(
+                                    product = product,
+                                    existing = existing,
+                                    updatedExisting = null,
+                                    moveTarget = targetRowOrNull
+                                )
+                            }
+                        )
+                    } else {
+                        applyStockChange(
+                            product = product,
+                            existing = existing,
+                            updatedExisting = null,
+                            moveTarget = null
+                        )
+                        dialog.dismiss()
+                    }
                 }
+            }
+        }
+        dialog.show()
+    }
+
+    /**
+     * Применяет изменение строки остатков к товару.
+     * @param existing исходная строка (null для новой)
+     * @param updatedExisting обновлённая строка (null для удаления)
+     * @param moveTarget если указано, добавляется/увеличивается строка в целевом складе
+     *                   (метраж = существующий - обновлённый, либо весь existing.meters если удаление)
+     */
+    private fun applyStockChange(
+        product: Product,
+        existing: StockRow?,
+        updatedExisting: StockRow?,
+        moveTarget: StockRow?
+    ) {
+        val rows = product.stockRows.toMutableList()
+        when {
+            existing == null && updatedExisting != null -> rows.add(updatedExisting)
+            existing != null && updatedExisting != null -> {
+                val idx = rows.indexOf(existing)
+                if (idx >= 0) rows[idx] = updatedExisting
+            }
+            existing != null && updatedExisting == null -> rows.remove(existing)
+        }
+        if (moveTarget != null) {
+            // Если в списке уже есть строка с тем же складом+ячейкой — увеличиваем её метраж,
+            // иначе добавляем новую.
+            val targetIdx = rows.indexOfFirst {
+                it.warehouse.equals(moveTarget.warehouse, ignoreCase = true) &&
+                    it.cell.equals(moveTarget.cell, ignoreCase = true)
+            }
+            if (targetIdx >= 0) {
+                val merged = rows[targetIdx].copy(meters = rows[targetIdx].meters + moveTarget.meters)
+                rows[targetIdx] = merged
+            } else {
+                rows.add(moveTarget)
+            }
+        }
+        val updated = product.copy(stockRows = rows)
+        mainViewModel.setCurrentProduct(updated)
+        renderProduct(updated)
+    }
+
+    /**
+     * Показывает диалог уточнения «списано или перемещено» при уменьшении метража или удалении строки.
+     * Если выбрано «Перемещено», менеджер выбирает целевой склад и ячейку, и onResolved получает
+     * новую StockRow с этими координатами и метражом = metersGone. Если «Списано» — onResolved(null).
+     */
+    private fun askMoveOrWriteoff(
+        fromRow: StockRow,
+        metersGone: Double,
+        currentProduct: Product,
+        onResolved: (StockRow?) -> Unit
+    ) {
+        val dialogBinding = DialogMoveOrWriteoffBinding.inflate(layoutInflater)
+        dialogBinding.moveOrWriteoffSummary.text = buildString {
+            append("Из ${fromRow.warehouse.ifBlank { "—" }} / ${fromRow.cell.ifBlank { "—" }} ")
+            append("уходит ${"%.2f".format(metersGone)} м.\n")
+            append("Что произошло с этим метражом?")
+        }
+
+        val warehouses = buildWarehouseChoices()
+            .filterNot { it.equals(fromRow.warehouse, ignoreCase = true) }
+            // позволяем перемещать на тот же склад в другую ячейку — поэтому добавляем обратно
+            .let { it + fromRow.warehouse }
+            .distinct()
+        val whAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, warehouses)
+        dialogBinding.targetWarehouseInput.setAdapter(whAdapter)
+        dialogBinding.targetWarehouseInput.keyListener = null  // запрет ввода с клавиатуры
+        dialogBinding.targetWarehouseInput.setOnClickListener { dialogBinding.targetWarehouseInput.showDropDown() }
+        dialogBinding.targetWarehouseInput.setOnFocusChangeListener { v, hasFocus ->
+            if (hasFocus) (v as? android.widget.AutoCompleteTextView)?.showDropDown()
+        }
+        warehouses.firstOrNull { !it.equals(fromRow.warehouse, ignoreCase = true) }
+            ?.let { dialogBinding.targetWarehouseInput.setText(it, false) }
+
+        // Автокомплит ячеек по известным позициям из настроек (АА1..АА6 и т.п.)
+        val knownCells = currentSettings.knownCells
+            .map { TextNormalizers.normalizeCell(it) }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val cellAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, knownCells)
+        dialogBinding.targetCellInput.setAdapter(cellAdapter)
+        dialogBinding.targetCellInput.threshold = 1
+
+        dialogBinding.moveOrWriteoffGroup.setOnCheckedChangeListener { _, checkedId ->
+            dialogBinding.moveTargetBlock.isVisible = checkedId == R.id.option_move
+        }
+
+        var normalizingCell = false
+        dialogBinding.targetCellInput.doAfterTextChanged {
+            if (normalizingCell) return@doAfterTextChanged
+            val normalized = TextNormalizers.normalizeCell(it?.toString().orEmpty())
+            if (normalized != it?.toString().orEmpty()) {
+                normalizingCell = true
+                dialogBinding.targetCellInput.setText(normalized)
+                dialogBinding.targetCellInput.setSelection(dialogBinding.targetCellInput.text?.length ?: 0)
+                normalizingCell = false
+            }
+        }
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Куда делся метраж?")
+            .setView(dialogBinding.root)
+            .setCancelable(false)
+            .setPositiveButton("Подтвердить", null)
+            .setNegativeButton("Отмена", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val isMove = dialogBinding.moveOrWriteoffGroup.checkedRadioButtonId == R.id.option_move
+                if (!isMove) {
+                    onResolved(null)
+                    dialog.dismiss()
+                    return@setOnClickListener
+                }
+                val targetWh = dialogBinding.targetWarehouseInput.text?.toString().orEmpty().trim()
+                val targetCell = TextNormalizers.normalizeCell(dialogBinding.targetCellInput.text?.toString().orEmpty())
+                if (targetWh.isBlank()) {
+                    Toast.makeText(requireContext(), "Выберите склад назначения", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (!isKnownCell(targetCell)) {
+                    dialogBinding.targetCellInput.error = "Выберите ячейку из справочника 1С"
+                    return@setOnClickListener
+                }
+                if (targetWh.equals(fromRow.warehouse, ignoreCase = true) &&
+                    targetCell.equals(fromRow.cell, ignoreCase = true)) {
+                    Toast.makeText(requireContext(), "Целевая позиция совпадает с исходной", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                onResolved(StockRow(warehouse = targetWh, cell = targetCell, meters = metersGone))
+                dialog.dismiss()
             }
         }
         dialog.show()
@@ -765,14 +1566,97 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         renderProduct(updated)
     }
 
-    private fun createField(label: String, value: String, root: LinearLayout, inputType: Int = InputType.TYPE_CLASS_TEXT): EditText {
-        return EditText(requireContext()).apply {
+    private fun createField(label: String, value: String, root: GridLayout, inputType: Int = InputType.TYPE_CLASS_TEXT): EditText {
+        return createInputField(label, value, root, inputType, emptyList())
+    }
+
+    private fun createAutocompleteField(
+        label: String,
+        value: String,
+        root: GridLayout,
+        choices: List<String>
+    ): EditText {
+        return createInputField(
+            label,
+            value,
+            root,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            choices
+        )
+    }
+
+    private fun createInputField(
+        label: String,
+        value: String,
+        root: GridLayout,
+        inputType: Int,
+        choices: List<String>
+    ): EditText {
+        val fieldGroup = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = GridLayout.LayoutParams().apply {
+                width = 0
+                height = GridLayout.LayoutParams.WRAP_CONTENT
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(0, 8.dp(), 8.dp(), 0)
+            }
+        }
+
+        if (root.childCount % 2 == 1) {
+            (fieldGroup.layoutParams as GridLayout.LayoutParams).setMargins(8.dp(), 8.dp(), 0, 0)
+        }
+
+        val labelView = TextView(requireContext()).apply {
+            text = label.uppercase(Locale.getDefault())
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary))
+            textSize = 10f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            includeFontPadding = false
+        }
+        fieldGroup.addView(labelView)
+
+        val input = if (choices.isEmpty()) {
+            EditText(requireContext())
+        } else {
+            AutoCompleteTextView(requireContext()).apply {
+                BrandFieldHelper.configure(this, choices)
+            }
+        }.apply {
             hint = label
             setText(value)
             this.inputType = inputType
-            root.addView(this)
+            background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_text_field)
+            minHeight = 44.dp()
+            setPadding(12.dp(), 6.dp(), 12.dp(), 6.dp())
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
+            setHintTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint))
+            textSize = 15f
+            isSingleLine = true
+            maxLines = 1
+            setSelectAllOnFocus(true)
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 5.dp()
+            }
         }
+        fieldGroup.addView(input)
+        root.addView(fieldGroup)
+        return input
     }
+
+    private fun isKnownCell(cell: String): Boolean {
+        if (cell.isBlank()) return true
+        val knownCells = currentSettings.knownCells
+            .map { TextNormalizers.normalizeCell(it) }
+            .filter { it.isNotBlank() }
+        if (knownCells.isEmpty()) return false
+        return knownCells.any { it.equals(cell, ignoreCase = true) }
+    }
+
+    private fun Int.dp(): Int = (this * resources.displayMetrics.density).toInt()
 
     private fun searchAndShow(code: String) {
         lifecycleScope.launch {
@@ -804,6 +1688,23 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         }
     }
 
+    /**
+     * Проверка: используем cream-вариант layout (с чипами и эйбоу-лейблами).
+     * В этих layout-ах значения отображаются БЕЗ префикса — лейбл уже встроен в чип.
+     */
+    private fun isChipLayout(): Boolean = _binding?.articulChip != null
+
+    /** Окончание для слова «правка» — 1 правка, 2 правки, 5 правок. */
+    private fun pluralEdits(n: Int): String {
+        val mod10 = n % 10
+        val mod100 = n % 100
+        return when {
+            mod10 == 1 && mod100 != 11 -> "правка"
+            mod10 in 2..4 && mod100 !in 12..14 -> "правки"
+            else -> "правок"
+        }
+    }
+
     private fun closeCard() {
         stopAutoClose()
         if (mainViewModel.temporaryManagerMode.value && !mainViewModel.managerLoggedIn.value) {
@@ -821,7 +1722,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     }
 
     private companion object {
-        const val AUTO_CLOSE_MS = 15_000L
+        const val AUTO_CLOSE_MS = 30_000L
     }
 
     private enum class ProductField(
@@ -844,7 +1745,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         ),
         BRAND(
             "Бренд",
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         ),
         DENSITY("Плотность", InputType.TYPE_CLASS_TEXT);
 

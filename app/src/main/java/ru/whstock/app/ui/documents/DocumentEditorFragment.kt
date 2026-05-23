@@ -1,11 +1,15 @@
 package ru.whstock.app.ui.documents
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.EditText
@@ -23,6 +27,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -32,6 +37,7 @@ import kotlinx.coroutines.launch
 import ru.whstock.app.R
 import ru.whstock.app.MainActivity
 import ru.whstock.app.ui.showCharacteristicPicker
+import ru.whstock.app.core.common.BrandRules
 import ru.whstock.app.core.common.CompositionValidator
 import ru.whstock.app.core.common.ImagePayloads
 import ru.whstock.app.core.common.TextNormalizers
@@ -50,6 +56,7 @@ import ru.whstock.app.domain.model.StockRow
 import ru.whstock.app.domain.model.SyncState
 import ru.whstock.app.domain.model.WarehouseDocument
 import ru.whstock.app.domain.model.editorHeaderTitle
+import ru.whstock.app.ui.BrandFieldHelper
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.adapter.DocumentItemAdapter
 import ru.whstock.app.ui.adapter.StockRowAdapter
@@ -59,6 +66,8 @@ import ru.whstock.app.core.scanner.ScanConsumer
 class DocumentEditorFragment : Fragment(), ScanConsumer {
     private var _binding: FragmentDocumentEditorBinding? = null
     private val binding get() = _binding!!
+    private val brandInput: AutoCompleteTextView
+        get() = binding.brandInput as AutoCompleteTextView
 
     private val mainViewModel by activityViewModels<MainViewModel> { MainViewModel.factory(appContainer) }
     private val viewModel by viewModels<DocumentEditorViewModel> { DocumentEditorViewModel.factory(appContainer) }
@@ -76,6 +85,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
     private val cellDropdownData = mutableMapOf<Int, List<String>>()
     // Tracks which fields already have a cell popup listener attached
     private val cellDropdownConfigured = mutableSetOf<Int>()
+    private var brandDropdownConfigured = false
     private var lastMoveFromWarehouse: String = ""
     private var lastMoveFromCell: String = ""
     private var lastMoveToWarehouse: String = ""
@@ -94,6 +104,10 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
                     Toast.makeText(requireContext(), it.message ?: "Не удалось подготовить фото", Toast.LENGTH_LONG).show()
                 }
         }
+    }
+    private val requestReceiveCameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchReceiveCamera()
+        else Toast.makeText(requireContext(), "Разрешите камеру, чтобы добавить фото приёмки", Toast.LENGTH_LONG).show()
     }
 
     private val pickReceivePhoto = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -155,9 +169,23 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
                 .show()
         }
         binding.deleteDocButton.setSafeOnClickListener {
-            viewModel.deleteDocument { requireActivity().onBackPressedDispatcher.onBackPressed() }
+            // Защита от случайного нажатия: показываем тип документа и количество строк,
+            // что бы кладовщик понимал масштаб того, что он собирается удалить.
+            val doc = viewModel.document.value
+            val typeTitle = doc?.type?.title ?: "Документ"
+            val docTitle = doc?.editorHeaderTitle() ?: typeTitle
+            val rowsCount = doc?.items?.size ?: 0
+            val rowsLine = if (rowsCount > 0) "\nВ документе $rowsCount строк." else ""
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Удалить документ?")
+                .setMessage("$typeTitle «$docTitle» будет удалён без возможности восстановления.$rowsLine\n\nЕсли документ ещё не отправлен в 1С — данные будут потеряны.")
+                .setPositiveButton("Удалить") { _, _ ->
+                    viewModel.deleteDocument { requireActivity().onBackPressedDispatcher.onBackPressed() }
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
         }
-        binding.receivePhotoCameraButton.setSafeOnClickListener { takeReceivePhoto.launch(null) }
+        binding.receivePhotoCameraButton.setSafeOnClickListener { openReceiveCamera() }
         binding.receivePhotoFileButton.setSafeOnClickListener { pickReceivePhoto.launch("image/*") }
         binding.clearReceivePhotoButton.setSafeOnClickListener { clearReceivePhoto() }
         binding.writeoffAllButton?.setSafeOnClickListener { writeoffAllItems() }
@@ -167,6 +195,9 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             true
         }
         rememberActionButtonTexts()
+        // Визуальная иерархия action-кнопок: «Удалить» — красная рамка/текст,
+        // что бы кладовщик не путал её с «Завершить» / «В 1С».
+        applyDeleteDocButtonDangerStyle()
 
         // Tap on a meters field selects all content for quick overwrite
         listOf(binding.writeoffMetersInput, binding.moveMetersInput, binding.stockinMetersInput).forEach { et ->
@@ -212,6 +243,8 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         }
 
         binding.newPriceInput.doAfterTextChanged { updatePriceUeHint() }
+        // Начальная отрисовка шапки режима (по умолчанию — EMPTY до загрузки документа)
+        renderEditorModeHeader()
     }
 
     private fun updatePriceUeHint() {
@@ -263,7 +296,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         val normal = when (button) {
             binding.completeDocButton -> {
                 val doc = viewModel.document.value
-                if (doc?.status == DocumentStatus.ACTIVE) "Завершить документ" else "Открыть документ"
+                if (doc?.status == DocumentStatus.ACTIVE) "Завершить" else "Открыть"
             }
             else -> defaultActionTitles[button] ?: button.text
         }
@@ -309,9 +342,9 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         binding.docStatus.text = buildStatusText(document)
         binding.docMeta.text = buildMetaText(document)
         binding.docMeta.isVisible = binding.docMeta.text.isNotBlank()
-        binding.docCounter.text = "Записей: ${document.items.size}"
+        binding.docCounter.text = formatRowsCount(document.items.size)
         binding.itemsEmptyView.isVisible = document.items.isEmpty()
-        binding.completeDocButton.text = if (documentEditable) "Завершить документ" else "Открыть документ"
+        binding.completeDocButton.text = if (documentEditable) "Завершить" else "Открыть"
         renderGroups(document.type)
         if (itemAdapter == null || itemAdapterType() != document.type) {
             itemAdapter = DocumentItemAdapter(
@@ -361,6 +394,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
 
         (activity as? MainActivity)?.updateDocumentTitle(document.name, document.type)
         configureWarehouseDropdowns()
+        renderEditorModeHeader()
     }
 
     private fun buildMetaText(document: WarehouseDocument): String {
@@ -369,6 +403,18 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         if (document.responsible.isNotBlank()) parts += "Ответственный: ${document.responsible}"
         if (document.notes.isNotBlank()) parts += "Примечание: ${document.notes}"
         return parts.joinToString("  •  ")
+    }
+
+    private fun formatRowsCount(count: Int): String {
+        val mod100 = count % 100
+        val mod10 = count % 10
+        val suffix = when {
+            mod100 in 11..14 -> "строк"
+            mod10 == 1 -> "строка"
+            mod10 in 2..4 -> "строки"
+            else -> "строк"
+        }
+        return "$count $suffix"
     }
 
     private fun getSectionColor(type: DocumentType): Int = when (type) {
@@ -387,6 +433,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         val syncState = when (document.syncState) {
             SyncState.NONE    -> getString(R.string.sync_none)
             SyncState.PENDING -> getString(R.string.sync_pending)
+            SyncState.QUEUED_ON_SERVER -> getString(R.string.sync_queued_on_server)
             SyncState.SENT    -> getString(R.string.sync_sent)
             SyncState.ERROR   -> getString(R.string.sync_error)
         }
@@ -453,12 +500,27 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         setEnabledRecursively(cutBinding.root, documentEditable)
         cutBinding.root.alpha = if (documentEditable) 1f else 0.6f
         configureWarehouseDropdown(cutBinding.cutWarehouse, currentSettings.warehouses.ifEmpty { AppSettings.DEFAULT_WAREHOUSES }, cutBinding.cutMeters)
+        configureCellDropdown(cutBinding.cutCell, currentSettings.knownCells, null)
         viewModel.document.value?.type?.let { type -> rebindInputFlow(type) }
     }
 
     private fun searchCurrentArt() {
         val art = binding.artInput.text.toString().trim()
         if (art.isBlank()) return
+        val type = viewModel.document.value?.type
+        // Интерсептор переключения товара: если что-то редактируется или есть черновик
+        // с другим артикулом — снимем снапшот и покажем Snackbar с Undo.
+        interceptArticleSwitch(art) {
+            val edited = editingItem
+            val draftHasDifferentArt = edited == null && previewProduct != null &&
+                !previewProduct!!.articul.equals(art, ignoreCase = true)
+            if (edited != null && !edited.art.equals(art, ignoreCase = true)) {
+                switchFromEditToNewProduct(type, art)
+            } else if (draftHasDifferentArt) {
+                // NEW_LINE_DRAFT с другим артикулом — очищаем форму перед загрузкой нового товара
+                switchFromEditToNewProduct(type, art)
+            }
+        }
         lifecycleScope.launch {
             val result = appContainer.productRepository.searchProductByCode(art)
             result.onSuccess { product ->
@@ -486,12 +548,17 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
     }
 
     private fun bindPreview(product: Product) {
+        // BUGFIX: Fragment may be detached when characteristic picker confirm is clicked
+        // after session expiry → kiosk redirect. Guard prevents NPE on _binding!!
+        if (!isAdded || _binding == null) return
+
         rememberKnownCells(product.stockRows)
         previewProduct = product
         binding.artInput.setText(product.articul)
         val totalMeters = product.stockRows.sumOf { it.meters }
+        val modePrefix = if (editingItem != null) "Редактируется строка" else "Оприходуем товар"
         binding.productPreview.text =
-            "${product.name.ifBlank { product.articul }} • ${String.format("%.2f ₽", product.priceRub)} • ${String.format("%.2f", totalMeters)} м"
+            "$modePrefix: ${product.articul} • ${product.name.ifBlank { product.articul }} • ${String.format("%.2f ₽", product.priceRub)} • ${String.format("%.2f", totalMeters)} м"
         binding.currentPriceInput.setText(product.priceRub.toString())
         stockPreviewAdapter.submitList(product.stockRows.sortedByDescending { it.meters })
 
@@ -505,13 +572,89 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         }
 
         when (viewModel.document.value?.type) {
-            DocumentType.RECEIVE -> binding.namePrintInput.requestFocus()
+            DocumentType.RECEIVE -> {
+                // Автозаполнение полей приёмки из найденного товара.
+                // Заполняем только пустые поля — чтобы не затирать уже введённые данные
+                // при повторном сканировании или редактировании существующей строки.
+                if (binding.namePrintInput.text.isNullOrBlank())
+                    binding.namePrintInput.setText(product.namePrint.ifBlank { product.name })
+                if (binding.fullNameInput.text.isNullOrBlank())
+                    binding.fullNameInput.setText(product.fullName)
+                if (binding.widthInput.text.isNullOrBlank())
+                    binding.widthInput.setText(product.width)
+                if (binding.densityInput.text.isNullOrBlank())
+                    binding.densityInput.setText(product.density)
+                if (brandInput.text.isNullOrBlank())
+                    brandInput.setText(product.brand)
+                if (binding.compositionInput.text.isNullOrBlank())
+                    binding.compositionInput.setText(product.composition)
+                binding.namePrintInput.requestFocus()
+            }
             DocumentType.MOVE -> binding.fromWhInput.requestFocus()
             DocumentType.WRITEOFF -> if (binding.writeoffWhInput.text.isNullOrBlank()) binding.writeoffWhInput.requestFocus() else binding.writeoffCellInput.requestFocus()
             DocumentType.STOCKIN -> if (binding.stockinWhInput.text.isNullOrBlank()) binding.stockinWhInput.requestFocus() else binding.stockinCellInput.requestFocus()
             DocumentType.PRICE -> binding.newPriceInput.requestFocus()
             null -> Unit
         }
+        renderEditorModeHeader()
+    }
+
+    private fun switchFromEditToNewProduct(type: DocumentType?, art: String) {
+        editingItem = null
+        previewProduct = null
+        receiveImages = emptyList()
+        binding.productPreview.text = "Оприходуем товар: $art"
+        stockPreviewAdapter.submitList(emptyList())
+
+        when (type) {
+            DocumentType.RECEIVE -> {
+                binding.namePrintInput.text?.clear()
+                binding.fullNameInput.text?.clear()
+                binding.widthInput.text?.clear()
+                binding.densityInput.text?.clear()
+                brandInput.text?.clear()
+                binding.compositionInput.text?.clear()
+                renderReceivePhoto()
+                cutBindings.clear()
+                binding.cutContainer.removeAllViews()
+                addCutRow()
+            }
+            DocumentType.MOVE -> {
+                binding.moveGroup.isVisible = false
+                binding.moveLockedHint?.isVisible = true
+                binding.fromWhInput.text?.clear()
+                binding.fromCellInput.text?.clear()
+                binding.toWhInput.text?.clear()
+                binding.toCellInput.text?.clear()
+                binding.moveMetersInput.text?.clear()
+            }
+            DocumentType.WRITEOFF -> {
+                binding.writeoffWhInput.text?.clear()
+                binding.writeoffCellInput.text?.clear()
+                binding.writeoffMetersInput.text?.clear()
+            }
+            DocumentType.STOCKIN -> {
+                binding.stockinWhInput.text?.clear()
+                binding.stockinCellInput.text?.clear()
+                binding.stockinMetersInput.text?.clear()
+            }
+            DocumentType.PRICE -> {
+                binding.currentPriceInput.text?.clear()
+                binding.newPriceInput.text?.clear()
+                binding.priceUeHint.isVisible = false
+            }
+            null -> Unit
+        }
+
+        binding.artInput.setText(art)
+        type?.let {
+            updateSaveButton(it)
+            applyEditState(it)
+            rebindInputFlow(it)
+        }
+        itemAdapter?.submitList(viewModel.document.value?.items.orEmpty(), editable = documentEditable, editingItemId = null)
+        renderEditorModeHeader()
+        renderCompositionHint()
     }
 
     /**
@@ -606,22 +749,33 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             Toast.makeText(requireContext(), "Нет остатков для списания", Toast.LENGTH_SHORT).show()
             return
         }
-        rows.forEachIndexed { index, row ->
-            val item = DocumentItem(
-                id = (System.currentTimeMillis() + index).toString(36),
-                art = art,
-                uid = product.uid,
-                charUid = product.selectedCharacteristicUid,
-                charName = product.selectedCharacteristicName,
-                timestamp = System.currentTimeMillis() + index,
-                warehouse = row.warehouse,
-                cell = row.cell,
-                meters = row.meters
-            )
-            viewModel.saveItem(item)
-        }
-        Toast.makeText(requireContext(), "Добавлено ${rows.size} строк списания", Toast.LENGTH_SHORT).show()
-        prepareNextLine(DocumentType.WRITEOFF)
+        // Защита от случайного массового добавления: показываем сводку перед созданием строк
+        val totalMeters = rows.sumOf { it.meters }
+        val warehouseList = rows.joinToString("\n") { "  • ${it.warehouse}${if (it.cell.isNotBlank()) " / ${it.cell}" else ""}  —  ${String.format(Locale.getDefault(), "%.2f", it.meters)} м" }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Списать весь остаток?")
+            .setMessage("Будет создано ${rows.size} строк, всего ${String.format(Locale.getDefault(), "%.2f", totalMeters)} м:\n\n$warehouseList\n\nОтменить можно будет только удалив строки вручную.")
+            .setPositiveButton("Создать строки") { _, _ ->
+                rows.forEachIndexed { index, row ->
+                    val item = DocumentItem(
+                        id = (System.currentTimeMillis() + index).toString(36),
+                        art = art,
+                        uid = product.uid,
+                        charUid = product.selectedCharacteristicUid,
+                        charName = product.selectedCharacteristicName,
+                        timestamp = System.currentTimeMillis() + index,
+                        warehouse = row.warehouse,
+                        cell = row.cell,
+                        meters = row.meters
+                    )
+                    viewModel.saveItem(item)
+                }
+                Toast.makeText(requireContext(), "Добавлено ${rows.size} строк списания", Toast.LENGTH_SHORT).show()
+                prepareNextLine(DocumentType.WRITEOFF)
+                hideKeyboard()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun saveItem() {
@@ -635,7 +789,15 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             Toast.makeText(requireContext(), "Введите артикул", Toast.LENGTH_SHORT).show()
             return
         }
-        val existing = editingItem
+        // Страховочный guard: если editingItem.art не совпадает с тем, что в поле артикула —
+        // значит интерсептор переключения товара где-то пропустили (например, ручной ввод
+        // без вызова поиска). Сбрасываем editingItem, чтобы не повредить старую строку.
+        val editedSafe = editingItem?.takeIf { it.art.equals(art, ignoreCase = true) }
+        if (editingItem != null && editedSafe == null) {
+            editingItem = null
+            appContainer.logAppFlow("editor_safety_guard reset_editing_item art_mismatch=${editingItem?.art}|$art")
+        }
+        val existing = editedSafe
         val item = when (document.type) {
             DocumentType.RECEIVE -> buildReceiveItem(existing, art)
             DocumentType.MOVE -> buildMoveItem(existing, art)
@@ -659,9 +821,16 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             }
         }
         prepareNextLine(document.type)
-        // Snackbar вместо Toast — видно дольше, не перекрывается клавиатурой
+        // На UROVO TSD прячем клавиатуру сразу — следующий ввод это скан, а не печать
+        hideKeyboard()
+        // Snackbar с номером строки и подсказкой «сканируй дальше» — кладовщик видит результат
+        val totalRows = (viewModel.document.value?.items?.size ?: 0) + 1
         com.google.android.material.snackbar.Snackbar
-            .make(binding.root, "Строка добавлена в документ", com.google.android.material.snackbar.Snackbar.LENGTH_SHORT)
+            .make(
+                binding.root,
+                "✓ Строка #$totalRows сохранена  •  сканируйте следующий товар",
+                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+            )
             .show()
     }
 
@@ -676,6 +845,14 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
     }
 
     private fun buildReceiveItem(existing: DocumentItem?, art: String): DocumentItem? {
+        if (!validateBrandField()) {
+            Toast.makeText(requireContext(), "Выберите бренд из справочника 1С", Toast.LENGTH_LONG).show()
+            return null
+        }
+        if (cutBindings.any { !validateCellField(it.cutCell) }) {
+            Toast.makeText(requireContext(), "Проверьте ячейки: используйте только справочник 1С", Toast.LENGTH_LONG).show()
+            return null
+        }
         val cuts = cutBindings.mapNotNull { cutBinding ->
             val warehouse = cutBinding.cutWarehouse.text.toString().trim()
             val cell = cutBinding.cutCell.text.toString().trim().uppercase()
@@ -698,10 +875,6 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             Toast.makeText(requireContext(), "Укажите склад для каждого отреза", Toast.LENGTH_SHORT).show()
             return null
         }
-        if (cuts.any { !isCellAllowed(it.cell) }) {
-            Toast.makeText(requireContext(), "Одна из ячеек не входит в справочник. Разрешите новые ячейки в настройках или исправьте значение", Toast.LENGTH_LONG).show()
-            return null
-        }
         val composition = binding.compositionInput.text.toString().trim()
         if (!CompositionValidator.isValid(composition)) {
             Toast.makeText(requireContext(), "Сумма состава должна быть 100%", Toast.LENGTH_SHORT).show()
@@ -712,7 +885,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             fullName = binding.fullNameInput.text.toString().trim(),
             width = binding.widthInput.text.toString().trim(),
             density = binding.densityInput.text.toString().trim(),
-            brand = binding.brandInput.text.toString().trim(),
+            brand = brandInput.text.toString().trim(),
             composition = CompositionValidator.normalize(composition),
             images = receiveImages,
             cuts = cuts
@@ -734,8 +907,10 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             Toast.makeText(requireContext(), "Укажите склад-источник и склад-получатель", Toast.LENGTH_SHORT).show()
             return null
         }
-        if (!isCellAllowed(fromCell) || !isCellAllowed(toCell)) {
-            Toast.makeText(requireContext(), "Проверьте ячейки: они должны быть в справочнике или разрешите новые в настройках", Toast.LENGTH_LONG).show()
+        val fromCellOk = validateCellField(binding.fromCellInput)
+        val toCellOk = validateCellField(binding.toCellInput)
+        if (!fromCellOk || !toCellOk) {
+            Toast.makeText(requireContext(), "Проверьте ячейки: используйте только справочник 1С", Toast.LENGTH_LONG).show()
             return null
         }
         if (fromCell.isNotBlank() && previewProduct != null) {
@@ -774,8 +949,8 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             Toast.makeText(requireContext(), "Укажите склад документа", Toast.LENGTH_SHORT).show()
             return null
         }
-        if (!isCellAllowed(cell)) {
-            Toast.makeText(requireContext(), "Указанной ячейки нет в справочнике", Toast.LENGTH_SHORT).show()
+        if (!validateCellField(binding.writeoffCellInput)) {
+            Toast.makeText(requireContext(), "Ячейка не найдена в справочнике 1С", Toast.LENGTH_SHORT).show()
             return null
         }
         if (cell.isNotBlank() && previewProduct != null) {
@@ -810,8 +985,8 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             Toast.makeText(requireContext(), "Укажите склад документа", Toast.LENGTH_SHORT).show()
             return null
         }
-        if (!isCellAllowed(cell)) {
-            Toast.makeText(requireContext(), "Указанной ячейки нет в справочнике", Toast.LENGTH_SHORT).show()
+        if (!validateCellField(binding.stockinCellInput)) {
+            Toast.makeText(requireContext(), "Ячейка не найдена в справочнике 1С", Toast.LENGTH_SHORT).show()
             return null
         }
         return baseItem(existing, art).copy(
@@ -873,7 +1048,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
                 binding.fullNameInput.setText(item.fullName)
                 binding.widthInput.setText(item.width)
                 binding.densityInput.setText(item.density)
-                binding.brandInput.setText(item.brand)
+                brandInput.setText(item.brand)
                 binding.compositionInput.setText(item.composition)
                 receiveImages = item.images
                 renderReceivePhoto()
@@ -919,6 +1094,10 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         itemAdapter?.submitList(viewModel.document.value?.items.orEmpty(), editable = documentEditable, editingItemId = item.id)
         renderCompositionHint()
         rebindInputFlow(type)
+        // Прокрутим список к редактируемой строке, чтобы кладовщик видел подсвеченную позицию
+        val pos = viewModel.document.value?.items?.indexOfFirst { it.id == item.id } ?: -1
+        if (pos >= 0) binding.itemsList.smoothScrollToPosition(pos)
+        renderEditorModeHeader()
     }
 
     private fun prepareNextLine(type: DocumentType) {
@@ -933,7 +1112,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
                 binding.fullNameInput.text?.clear()
                 binding.widthInput.text?.clear()
                 binding.densityInput.text?.clear()
-                binding.brandInput.text?.clear()
+                brandInput.text?.clear()
                 binding.compositionInput.text?.clear()
                 clearReceivePhoto()
                 cutBindings.clear()
@@ -972,6 +1151,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         requestScannerReady()
         renderCompositionHint()
         rebindInputFlow(type)
+        renderEditorModeHeader()
     }
 
     private fun cancelEdit() {
@@ -1078,7 +1258,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         if (binding.fullNameBlock.isVisible) fields += binding.fullNameInput
         if (binding.widthBlock.isVisible) fields += binding.widthInput
         if (binding.densityBlock.isVisible) fields += binding.densityInput
-        if (binding.brandBlock.isVisible) fields += binding.brandInput
+        if (binding.brandBlock.isVisible) fields += brandInput
         if (binding.compositionBlock.isVisible) fields += binding.compositionInput
         cutBindings.forEach { cut ->
             fields += cut.cutWarehouse
@@ -1143,7 +1323,11 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
     private fun updateSaveButton(type: DocumentType) {
         binding.cancelEditButton.isVisible = documentEditable && editingItem != null
         binding.saveItemButton.text = when {
-            editingItem != null -> "Обновить строку"
+            editingItem != null -> {
+                val items = viewModel.document.value?.items.orEmpty()
+                val n = items.indexOfFirst { it.id == editingItem?.id } + 1
+                if (n > 0) "Обновить строку #$n" else "Обновить строку"
+            }
             type == DocumentType.STOCKIN -> "Оприходовать"
             type == DocumentType.PRICE -> "Провести изменение цены"
             else -> "Записать строку"
@@ -1155,9 +1339,237 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         binding.artInput.setSelection(binding.artInput.text?.length ?: 0)
     }
 
+    /* ─── Sprint 2: режим редактора + интерсептор переключения товара ─────────────────────
+     * Цель — устранить ситуацию, когда пользователь редактирует строку #N (АРТ-200),
+     * сканирует новый артикул АРТ-300, и приложение тихо смешивает данные двух товаров.
+     * Поведение: при попытке переключиться на другой артикул в режиме редактирования или
+     * незаписанной черновой строки — снимаем снапшот, очищаем форму, показываем snackbar
+     * с кнопкой «Вернуться» (LENGTH_LONG ≈ 5 сек) для отмены автоматического переключения.
+     */
+
+    private enum class EditorMode { EMPTY, NEW_LINE_DRAFT, EDITING_EXISTING }
+
+    private fun currentEditorMode(): EditorMode = when {
+        editingItem != null -> EditorMode.EDITING_EXISTING
+        previewProduct != null || hasAnyDraftInput() -> EditorMode.NEW_LINE_DRAFT
+        else -> EditorMode.EMPTY
+    }
+
+    private fun hasAnyDraftInput(): Boolean {
+        val b = _binding ?: return false
+        if (!b.artInput.text.isNullOrBlank()) return true
+        // Любое заполненное поле формы свидетельствует о черновой строке
+        val type = viewModel.document.value?.type ?: return false
+        return when (type) {
+            DocumentType.RECEIVE -> {
+                receiveImages.isNotEmpty() ||
+                    cutBindings.any { (it.cutMeters.text?.toString()?.toDoubleOrNull() ?: 0.0) > 0.0 } ||
+                    listOf(b.namePrintInput, b.fullNameInput, b.widthInput, b.densityInput, brandInput, b.compositionInput)
+                        .any { !it.text.isNullOrBlank() }
+            }
+            DocumentType.MOVE -> listOf(b.fromWhInput, b.fromCellInput, b.toWhInput, b.toCellInput, b.moveMetersInput)
+                .any { !it.text.isNullOrBlank() }
+            DocumentType.WRITEOFF -> listOf(b.writeoffWhInput, b.writeoffCellInput, b.writeoffMetersInput)
+                .any { !it.text.isNullOrBlank() }
+            DocumentType.STOCKIN -> listOf(b.stockinWhInput, b.stockinCellInput, b.stockinMetersInput)
+                .any { !it.text.isNullOrBlank() }
+            DocumentType.PRICE -> !b.newPriceInput.text.isNullOrBlank()
+        }
+    }
+
+    /**
+     * Снапшот состояния редактора — используется для Undo при автоматическом переключении
+     * на новый артикул. Хранит все поля + cuts + фото + id редактируемой строки.
+     */
+    private data class EditorSnapshot(
+        val editingItemId: String?,
+        val artText: String,
+        val receiveImages: List<String>,
+        val cuts: List<ReceiveCut>,
+        val namePrint: String,
+        val fullName: String,
+        val width: String,
+        val density: String,
+        val brand: String,
+        val composition: String,
+        val moveFromWh: String,
+        val moveFromCell: String,
+        val moveToWh: String,
+        val moveToCell: String,
+        val moveMeters: String,
+        val writeoffWh: String,
+        val writeoffCell: String,
+        val writeoffMeters: String,
+        val stockinWh: String,
+        val stockinCell: String,
+        val stockinMeters: String,
+        val newPrice: String
+    )
+
+    private fun captureEditorSnapshot(): EditorSnapshot {
+        val b = binding
+        val capturedCuts = cutBindings.mapNotNull { cb ->
+            val m = cb.cutMeters.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0
+            if (m <= 0.0) null
+            else ReceiveCut(
+                warehouse = cb.cutWarehouse.text.toString().trim(),
+                meters = m,
+                cell = cb.cutCell.text.toString().trim().uppercase()
+            )
+        }
+        return EditorSnapshot(
+            editingItemId = editingItem?.id,
+            artText = b.artInput.text?.toString().orEmpty(),
+            receiveImages = receiveImages,
+            cuts = capturedCuts,
+            namePrint = b.namePrintInput.text?.toString().orEmpty(),
+            fullName = b.fullNameInput.text?.toString().orEmpty(),
+            width = b.widthInput.text?.toString().orEmpty(),
+            density = b.densityInput.text?.toString().orEmpty(),
+            brand = brandInput.text?.toString().orEmpty(),
+            composition = b.compositionInput.text?.toString().orEmpty(),
+            moveFromWh = b.fromWhInput.text?.toString().orEmpty(),
+            moveFromCell = b.fromCellInput.text?.toString().orEmpty(),
+            moveToWh = b.toWhInput.text?.toString().orEmpty(),
+            moveToCell = b.toCellInput.text?.toString().orEmpty(),
+            moveMeters = b.moveMetersInput.text?.toString().orEmpty(),
+            writeoffWh = b.writeoffWhInput.text?.toString().orEmpty(),
+            writeoffCell = b.writeoffCellInput.text?.toString().orEmpty(),
+            writeoffMeters = b.writeoffMetersInput.text?.toString().orEmpty(),
+            stockinWh = b.stockinWhInput.text?.toString().orEmpty(),
+            stockinCell = b.stockinCellInput.text?.toString().orEmpty(),
+            stockinMeters = b.stockinMetersInput.text?.toString().orEmpty(),
+            newPrice = b.newPriceInput.text?.toString().orEmpty()
+        )
+    }
+
+    private fun restoreEditorSnapshot(s: EditorSnapshot) {
+        val b = _binding ?: return
+        val doc = viewModel.document.value ?: return
+        val originalItem = s.editingItemId?.let { id -> doc.items.firstOrNull { it.id == id } }
+        editingItem = originalItem
+        b.artInput.setText(s.artText)
+        b.namePrintInput.setText(s.namePrint)
+        b.fullNameInput.setText(s.fullName)
+        b.widthInput.setText(s.width)
+        b.densityInput.setText(s.density)
+        brandInput.setText(s.brand)
+        b.compositionInput.setText(s.composition)
+        receiveImages = s.receiveImages
+        renderReceivePhoto()
+        cutBindings.clear()
+        b.cutContainer.removeAllViews()
+        if (s.cuts.isEmpty()) addCutRow() else s.cuts.forEach { addCutRow(it) }
+        b.fromWhInput.setText(s.moveFromWh)
+        b.fromCellInput.setText(s.moveFromCell)
+        b.toWhInput.setText(s.moveToWh)
+        b.toCellInput.setText(s.moveToCell)
+        b.moveMetersInput.setText(s.moveMeters)
+        b.writeoffWhInput.setText(s.writeoffWh)
+        b.writeoffCellInput.setText(s.writeoffCell)
+        b.writeoffMetersInput.setText(s.writeoffMeters)
+        b.stockinWhInput.setText(s.stockinWh)
+        b.stockinCellInput.setText(s.stockinCell)
+        b.stockinMetersInput.setText(s.stockinMeters)
+        b.newPriceInput.setText(s.newPrice)
+        // MOVE — раскрыть поля если был режим редактирования
+        if (originalItem != null && doc.type == DocumentType.MOVE) {
+            b.moveGroup.isVisible = true
+            b.moveLockedHint?.isVisible = false
+        }
+        updateSaveButton(doc.type)
+        itemAdapter?.submitList(doc.items, editable = documentEditable, editingItemId = originalItem?.id)
+        renderEditorModeHeader()
+    }
+
+    /**
+     * Перехватывает попытку поиска нового артикула когда в форме уже что-то редактируется.
+     * Если артикул другой — снимает снапшот и показывает snackbar с Undo.
+     * Если артикул тот же или форма пустая — просто вызывает [onProceed].
+     */
+    private fun interceptArticleSwitch(newCode: String, onProceed: () -> Unit) {
+        val mode = currentEditorMode()
+        val currentArt = editingItem?.art ?: previewProduct?.articul ?: binding.artInput.text?.toString()?.trim().orEmpty()
+        val sameArticle = currentArt.isNotBlank() && currentArt.equals(newCode, ignoreCase = true)
+        if (sameArticle || mode == EditorMode.EMPTY) {
+            onProceed()
+            return
+        }
+        val snapshot = captureEditorSnapshot()
+        val wasEditing = mode == EditorMode.EDITING_EXISTING
+        val rowLabel = if (wasEditing) {
+            val items = viewModel.document.value?.items.orEmpty()
+            val n = items.indexOfFirst { it.id == editingItem?.id } + 1
+            "строки #$n (${snapshot.artText})"
+        } else {
+            "незаписанной строки (${snapshot.artText.ifBlank { "—" }})"
+        }
+        onProceed()
+        showAutoCancelSnackbar(rowLabel, snapshot)
+    }
+
+    private fun showAutoCancelSnackbar(rowLabel: String, snapshot: EditorSnapshot) {
+        val root = _binding?.root ?: return
+        Snackbar.make(root, "Отменено редактирование $rowLabel", Snackbar.LENGTH_LONG)
+            .setAction("Вернуться") { restoreEditorSnapshot(snapshot) }
+            .show()
+    }
+
+    /**
+     * Шапка над панелью ввода — крупно показывает, в каком режиме работает редактор
+     * и с каким артикулом. Цвета: синий = новая строка, оранжевый = редактирование,
+     * серый = пустое состояние.
+     */
+    private fun renderEditorModeHeader() {
+        val header = _binding?.editorModeHeader ?: return
+        val mode = currentEditorMode()
+        val art = editingItem?.art ?: previewProduct?.articul ?: ""
+        when (mode) {
+            EditorMode.EMPTY -> {
+                header.text = "ОТСКАНИРУЙТЕ ИЛИ ВВЕДИТЕ АРТИКУЛ"
+                header.setBackgroundResource(R.drawable.bg_editor_mode_header_idle)
+                header.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
+            }
+            EditorMode.NEW_LINE_DRAFT -> {
+                header.text = if (art.isNotBlank()) "НОВАЯ СТРОКА  •  $art" else "НОВАЯ СТРОКА"
+                header.setBackgroundResource(R.drawable.bg_editor_mode_header_new)
+                header.setTextColor(ContextCompat.getColor(requireContext(), R.color.on_primary))
+            }
+            EditorMode.EDITING_EXISTING -> {
+                val items = viewModel.document.value?.items.orEmpty()
+                val n = editingItem?.let { e -> items.indexOfFirst { it.id == e.id } + 1 } ?: 0
+                val label = if (n > 0) "РЕДАКТИРУЕМ СТРОКУ #$n  •  $art" else "РЕДАКТИРУЕМ СТРОКУ  •  $art"
+                header.text = label
+                header.setBackgroundResource(R.drawable.bg_editor_mode_header_edit)
+                header.setTextColor(ContextCompat.getColor(requireContext(), R.color.on_primary))
+            }
+        }
+    }
+
+    private fun applyDeleteDocButtonDangerStyle() {
+        val button = binding.deleteDocButton as? com.google.android.material.button.MaterialButton ?: return
+        val danger = ContextCompat.getColor(requireContext(), R.color.danger)
+        button.setTextColor(danger)
+        runCatching {
+            button.strokeColor = android.content.res.ColorStateList.valueOf(danger)
+            button.rippleColor = android.content.res.ColorStateList.valueOf(danger)
+            button.iconTint = android.content.res.ColorStateList.valueOf(danger)
+        }
+    }
+
+    /**
+     * Прячет программную клавиатуру после сохранения строки,
+     * чтобы освободить экран под сканирование следующего товара.
+     */
+    private fun hideKeyboard() {
+        val view = activity?.currentFocus ?: binding.root
+        val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
     private fun configureWarehouseDropdowns() {
         val warehouses = currentSettings.warehouses.ifEmpty { AppSettings.DEFAULT_WAREHOUSES }
-        val cells = currentSettings.knownCells
+        val cells = allowedCells()
         // MOVE: поля склада остаются пустыми до нахождения товара.
         // Если товар найден или идёт редактирование — дропдауны уже настроены через applyProductAwareDropdowns.
         val isMoveWithProduct = viewModel.document.value?.type == DocumentType.MOVE &&
@@ -1172,9 +1584,31 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         configureCellDropdown(binding.writeoffCellInput, cells, binding.writeoffMetersInput)
         configureWarehouseDropdown(binding.stockinWhInput, warehouses, binding.stockinCellInput)
         configureCellDropdown(binding.stockinCellInput, cells, binding.stockinMetersInput)
+        configureBrandDropdown()
         cutBindings.forEach { cutBinding ->
             configureWarehouseDropdown(cutBinding.cutWarehouse, warehouses, cutBinding.cutMeters)
+            configureCellDropdown(cutBinding.cutCell, cells, null)
         }
+    }
+
+    private fun openReceiveCamera() {
+        val permission = ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA)
+        if (permission == PackageManager.PERMISSION_GRANTED) {
+            launchReceiveCamera()
+        } else {
+            requestReceiveCameraPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun launchReceiveCamera() {
+        runCatching { takeReceivePhoto.launch(null) }
+            .onFailure {
+                Toast.makeText(
+                    requireContext(),
+                    it.message ?: "Не удалось открыть камеру. Попробуйте добавить фото из файла.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
     }
 
     /**
@@ -1210,6 +1644,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
                 return
             }
             val query = field.text?.toString().orEmpty()
+            field.error = null
             // Во время ввода показываем только релевантные подсказки, а не полный список.
             if (fromUserTyping && query.isBlank()) {
                 popup.dismiss()
@@ -1219,6 +1654,9 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             popup.setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, list))
             val exactMatch = list.any { it.equals(query, ignoreCase = true) }
             if (list.isNotEmpty() && !exactMatch) popup.show() else popup.dismiss()
+            if (fromUserTyping && query.isNotBlank() && list.isEmpty()) {
+                field.error = "Ячейка не найдена в 1С"
+            }
         }
 
         popup.setOnItemClickListener { _, _, position, _ ->
@@ -1235,11 +1673,46 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             if (field.hasFocus()) refresh(fromUserTyping = true)
         }
         field.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) refresh(fromUserTyping = false) else popup.dismiss()
+            if (hasFocus) {
+                refresh(fromUserTyping = false)
+            } else {
+                popup.dismiss()
+                val value = field.text?.toString().orEmpty().trim()
+                field.error = when {
+                    value.isBlank() -> null
+                    currentCells().isEmpty() -> "Синхронизируйте ячейки из 1С"
+                    currentCells().none { it.equals(value, ignoreCase = true) } -> "Ячейка не найдена в 1С"
+                    else -> null
+                }
+            }
         }
         field.setOnTouchListener { _, _ ->
             if (field.hasFocus()) refresh(fromUserTyping = false)
             false
+        }
+    }
+
+    private fun configureBrandDropdown() {
+        val field = brandInput
+        if (brandDropdownConfigured) {
+            BrandFieldHelper.configure(field, allowedBrands())
+            return
+        }
+        brandDropdownConfigured = true
+        BrandFieldHelper.configure(field, allowedBrands()) {
+            binding.compositionInput.requestFocus()
+        }
+
+        field.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                if (documentEditable && binding.brandBlock.isVisible) field.showDropDown()
+            } else {
+                field.dismissDropDown()
+                validateBrandField()
+            }
+        }
+        field.doAfterTextChanged {
+            if (field.hasFocus()) field.error = null
         }
     }
 
@@ -1285,8 +1758,58 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
 
     private fun isCellAllowed(cell: String): Boolean {
         if (cell.isBlank()) return true
-        if (currentSettings.allowNewCells || currentSettings.knownCells.isEmpty()) return true
-        return currentSettings.knownCells.any { it.equals(cell, ignoreCase = true) }
+        return allowedCells().any { it.equals(cell, ignoreCase = true) }
+    }
+
+    private fun allowedCells(): List<String> {
+        val productCells = previewProduct?.stockRows.orEmpty().map { it.cell }
+        val editedCells = editingItem?.let { item ->
+            listOf(item.cell, item.fromCell, item.toCell) + item.cuts.map { it.cell }
+        }.orEmpty()
+        return (currentSettings.knownCells + productCells + editedCells)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .sortedWith(String.CASE_INSENSITIVE_ORDER)
+    }
+
+    private fun allowedBrands(): List<String> {
+        return BrandRules.normalizeList(currentSettings.knownBrands)
+    }
+
+    private fun validateCellField(field: EditText): Boolean {
+        val cell = field.text?.toString().orEmpty().trim()
+        field.error = null
+        if (cell.isBlank()) return true
+        val cells = allowedCells()
+        if (cells.isEmpty()) {
+            field.error = "Синхронизируйте ячейки из 1С"
+            return false
+        }
+        if (cells.none { it.equals(cell, ignoreCase = true) }) {
+            field.error = "Ячейка не найдена в 1С"
+            return false
+        }
+        return true
+    }
+
+    private fun validateBrandField(): Boolean {
+        val brand = brandInput.text?.toString().orEmpty().trim()
+        brandInput.error = null
+        if (!binding.brandBlock.isVisible || brand.isBlank()) return true
+        return when (val result = BrandRules.validate(brand, allowedBrands(), currentSettings.allowNewBrands)) {
+            is BrandRules.Result.Valid -> {
+                if (result.value != brand) {
+                    brandInput.setText(result.value)
+                    brandInput.setSelection(result.value.length)
+                }
+                true
+            }
+            is BrandRules.Result.Invalid -> {
+                brandInput.error = result.message
+                false
+            }
+        }
     }
 
     private fun availableMeters(rows: List<StockRow>, warehouse: String, cell: String): Double {
@@ -1380,7 +1903,13 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
                     )
                 )
             }
-            Toast.makeText(requireContext(), if (result.isSuccess) "Печать отправлена" else result.exceptionOrNull()?.message, Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                requireContext(),
+                result.getOrNull()?.message
+                    ?: result.exceptionOrNull()?.message
+                    ?: getString(R.string.error_print_failed),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -1406,7 +1935,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         }
 
         receivePhotoJob?.cancel()
-        binding.receivePhotoStatus.text = "Фото приёмки: ${receiveImages.size}\nЗагрузка предпросмотра..."
+        binding.receivePhotoStatus.text = "Фото приёмки: загрузка..."
         receivePhotoJob = viewLifecycleOwner.lifecycleScope.launch {
             val bitmap = ImagePayloads.loadPreviewBitmap(receiveImages.first())
             if (_binding == null) return@launch

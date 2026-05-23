@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- По умолчанию: только HTTPS -->
-    <base-config cleartextTrafficPermitted="false" />
+    <!--
+        Складской middleware часто живёт на произвольном LAN IP (например 192.168.1.50).
+        Android Network Security Config не поддерживает CIDR-диапазоны в <domain>,
+        поэтому cleartext разрешён на уровне base-config. Для публичного сервера
+        используйте HTTPS и верните cleartextTrafficPermitted="false".
+    -->
+    <base-config cleartextTrafficPermitted="true" />
 
     <!-- Локальная сеть склада (192.168.x.x, 10.x.x.x, 172.16-31.x.x):
          Middleware сервер обычно работает в LAN без SSL-сертификата.

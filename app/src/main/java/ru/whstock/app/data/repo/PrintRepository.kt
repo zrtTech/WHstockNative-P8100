@@ -1,10 +1,15 @@
 package ru.whstock.app.data.repo
 
+import com.google.gson.JsonParser
+import retrofit2.Response
 import ru.whstock.app.data.api.PrintA4Request
 import ru.whstock.app.data.api.PrintHangerRequest
 import ru.whstock.app.data.api.PrintLabelRequest
 import ru.whstock.app.data.api.PrintStockRowPayload
+import ru.whstock.app.data.api.SimpleResult
 import ru.whstock.app.domain.model.AppSettings
+import ru.whstock.app.domain.model.PrintResult
+import ru.whstock.app.domain.model.PrintStatus
 import ru.whstock.app.domain.model.Product
 
 class PrintRepository(
@@ -12,7 +17,7 @@ class PrintRepository(
     private val settingsRepository: SettingsRepository,
     private val logRepository: LogRepository
 ) {
-    suspend fun printClientLabel(product: Product): Result<Unit> =
+    suspend fun printClientLabel(product: Product): Result<PrintResult> =
         printLabel("client", settingsRepository.getSettings().printerClient, product)
 
     suspend fun printWarehouseLabel(
@@ -25,9 +30,11 @@ class PrintRepository(
         ean13: String,
         charName: String,
         stockRows: List<PrintStockRowPayload>
-    ): Result<Unit> = runCatching {
+    ): Result<PrintResult> = runCatching {
         val settings = settingsRepository.getSettings()
-        if (settings.isLocalPrintMode()) return@runCatching
+        if (settings.isLocalPrintMode()) {
+            return@runCatching PrintResponseMapper.localMode("Складская этикетка")
+        }
 
         val api = apiFactory.create(settings)
             ?: error("Печать недоступна: URL сервера не настроен. Укажите сервер в настройках.")
@@ -46,14 +53,18 @@ class PrintRepository(
                 stockRows = stockRows
             )
         )
-        if (!response.isSuccessful) {
-            error("Печать недоступна: сервер печати не ответил (HTTP ${response.code()}). Проверьте связь и имя принтера.")
-        }
-    }.onFailure { logRepository.log("ERROR print warehouse: ${it.message}") }
+        PrintResponseMapper.requireSuccess(response, "Складская этикетка")
+    }.onSuccess {
+        logRepository.log("PRINT warehouse status=${it.status} printer=${it.printerName} message=${it.message}")
+    }.onFailure {
+        logRepository.log("ERROR print warehouse: ${it.message}")
+    }
 
-    suspend fun printHanger(product: Product): Result<Unit> = runCatching {
+    suspend fun printHanger(product: Product): Result<PrintResult> = runCatching {
         val settings = settingsRepository.getSettings()
-        if (settings.isLocalPrintMode()) return@runCatching
+        if (settings.isLocalPrintMode()) {
+            return@runCatching PrintResponseMapper.localMode("Хангер")
+        }
         val api = apiFactory.create(settings)
             ?: error("Печать недоступна: URL сервера не настроен.")
         val response = api.printHanger(
@@ -63,25 +74,33 @@ class PrintRepository(
                 printerName = settings.printerHanger
             )
         )
-        if (!response.isSuccessful) {
-            error("Печать недоступна: сервер печати не ответил (HTTP ${response.code()}).")
-        }
-    }.onFailure { logRepository.log("ERROR print hanger: ${it.message}") }
+        PrintResponseMapper.requireSuccess(response, "Хангер")
+    }.onSuccess {
+        logRepository.log("PRINT hanger art=${product.articul} status=${it.status} printer=${it.printerName} message=${it.message}")
+    }.onFailure {
+        logRepository.log("ERROR print hanger art=${product.articul}: ${it.message}")
+    }
 
-    suspend fun printA4(articuls: List<String>): Result<Unit> = runCatching {
+    suspend fun printA4(articuls: List<String>): Result<PrintResult> = runCatching {
         val settings = settingsRepository.getSettings()
-        if (settings.isLocalPrintMode()) return@runCatching
+        if (settings.isLocalPrintMode()) {
+            return@runCatching PrintResponseMapper.localMode("A4")
+        }
         val api = apiFactory.create(settings)
             ?: error("Печать недоступна: URL сервера не настроен.")
         val response = api.printA4(PrintA4Request(articuls.distinct().take(10), settings.printerA4))
-        if (!response.isSuccessful) {
-            error("Печать недоступна: сервер печати не ответил (HTTP ${response.code()}).")
-        }
-    }.onFailure { logRepository.log("ERROR print a4: ${it.message}") }
+        PrintResponseMapper.requireSuccess(response, "A4")
+    }.onSuccess {
+        logRepository.log("PRINT a4 count=${articuls.distinct().take(10).size} status=${it.status} printer=${it.printerName} message=${it.message}")
+    }.onFailure {
+        logRepository.log("ERROR print a4: ${it.message}")
+    }
 
-    private suspend fun printLabel(labelType: String, printer: String, product: Product): Result<Unit> = runCatching {
+    private suspend fun printLabel(labelType: String, printer: String, product: Product): Result<PrintResult> = runCatching {
         val settings = settingsRepository.getSettings()
-        if (settings.isLocalPrintMode()) return@runCatching
+        if (settings.isLocalPrintMode()) {
+            return@runCatching PrintResponseMapper.localMode("Этикетка")
+        }
 
         val api = apiFactory.create(settings)
             ?: error("Печать недоступна: URL сервера не настроен.")
@@ -107,10 +126,89 @@ class PrintRepository(
                 }
             )
         )
+        PrintResponseMapper.requireSuccess(response, "Этикетка")
+    }.onSuccess {
+        logRepository.log("PRINT label art=${product.articul} status=${it.status} printer=${it.printerName} message=${it.message}")
+    }.onFailure {
+        logRepository.log("ERROR print label art=${product.articul}: ${it.message}")
+    }
+}
+
+object PrintResponseMapper {
+    fun localMode(label: String): PrintResult = PrintResult(
+        status = PrintStatus.QUEUED_OR_ACCEPTED,
+        message = "$label: демо/оффлайн режим, запрос печати пропущен",
+        source = "LOCAL"
+    )
+
+    fun requireSuccess(response: Response<SimpleResult>, defaultLabel: String): PrintResult {
         if (!response.isSuccessful) {
-            error("Печать недоступна: сервер печати не ответил (HTTP ${response.code()}). Проверьте связь и имя принтера.")
+            error(httpErrorMessage(response, defaultLabel))
         }
-    }.onFailure { logRepository.log("ERROR print label: ${it.message}") }
+
+        val body = response.body()
+        if (body?.ok == false) {
+            error(body.errorMessage().ifBlank { body.message.ifBlank { "$defaultLabel: сервер вернул отказ печати" } })
+        }
+
+        val status = parseStatus(body?.status, body?.queued == true)
+        return PrintResult(
+            status = status,
+            message = body?.message?.takeIf { it.isNotBlank() }
+                ?: defaultSuccessMessage(defaultLabel, status, body?.printer.orEmpty()),
+            printerName = body?.printer.orEmpty(),
+            jobId = body?.jobId?.ifBlank { body.correlationId }.orEmpty(),
+            source = "MIDDLEWARE"
+        )
+    }
+
+    private fun parseStatus(raw: String?, queued: Boolean): PrintStatus {
+        val normalized = raw.orEmpty().uppercase()
+        return when {
+            normalized == "SENT_TO_SERVER" -> PrintStatus.SENT_TO_SERVER
+            normalized == "QUEUED_OR_ACCEPTED" || normalized == "QUEUED" || queued -> PrintStatus.QUEUED_OR_ACCEPTED
+            normalized == "FAILED" -> PrintStatus.FAILED
+            else -> PrintStatus.QUEUED_OR_ACCEPTED
+        }
+    }
+
+    private fun defaultSuccessMessage(label: String, status: PrintStatus, printer: String): String {
+        val target = printer.ifBlank { "принтер" }
+        return when (status) {
+            PrintStatus.SENT_TO_SERVER -> "$label: данные отправлены на $target"
+            PrintStatus.QUEUED_OR_ACCEPTED -> "$label: задание передано в очередь $target"
+            PrintStatus.FAILED -> "$label: печать не выполнена"
+        }
+    }
+
+    private fun httpErrorMessage(response: Response<SimpleResult>, defaultLabel: String): String {
+        val raw = response.errorBody()?.string().orEmpty()
+        val parsed = parseErrorMessage(raw)
+        return parsed.ifBlank { "$defaultLabel: сервер печати не ответил (HTTP ${response.code()})" }
+    }
+
+    private fun parseErrorMessage(raw: String): String {
+        if (raw.isBlank()) return ""
+        return runCatching {
+            val json = JsonParser.parseString(raw)
+            when {
+                json.isJsonObject -> {
+                    val obj = json.asJsonObject
+                    val error = obj.get("error")
+                    when {
+                        error == null || error.isJsonNull -> obj.get("message")?.asString.orEmpty()
+                        error.isJsonPrimitive -> error.asString
+                        error.isJsonObject -> error.asJsonObject.get("message")?.asString
+                            ?: error.asJsonObject.get("code")?.asString
+                            ?: error.toString()
+                        else -> error.toString()
+                    }
+                }
+                json.isJsonPrimitive -> json.asString
+                else -> raw
+            }
+        }.getOrDefault(raw)
+    }
 }
 
 private fun AppSettings.isLocalPrintMode(): Boolean =

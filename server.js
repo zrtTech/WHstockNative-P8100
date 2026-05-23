@@ -5,20 +5,14 @@ const express = require('express');
 const cron    = require('node-cron');
 const { getProduct, updateProductCache, addPendingChange, upsertProduct, getStats } = require('./db');
 const { runSync, fetchAndCacheProduct } = require('./sync');
+const { getIdempotent, rememberIdempotent } = require('./idempotency-store');
+const { PORT, API_KEY, C1_BASE_URL, C1_USER, C1_PASS } = require('./middleware-config');
 
 const app  = express();
-const PORT = 3000;
 
 // ── Настройки ──────────────────────────────────────────────────
-const API_KEY      = 'zX9#mK4$pL7@nQ2&wR8!vT3^hY6*jB5'; // ЗАМЕНИТЕ НА СВОЙ
 const PRINTERS_PATH = path.join(__dirname, 'printers.json');
 const TEMPLATES_DIR = path.join(__dirname, 'templates');
-
-// 1С — адрес HTTP-сервиса 1С УНФ
-// Формат: http://<имя_компьютера>/<имя_базы>
-const C1_BASE_URL = 'http://localhost/unf';
-const C1_USER     = 'Admin';
-const C1_PASS     = 'Zakaz#38013759';
 
 // Известные типы документов (для валидации)
 const KNOWN_DOC_TYPES = new Set(['RECEIVE_STOCKIN', 'MOVE', 'WRITEOFF', 'PRICE']);
@@ -31,14 +25,20 @@ app.use(express.static(__dirname));
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key, Authorization, Idempotency-Key, X-Correlation-Id');
   if (req.method === 'OPTIONS') return res.sendStatus(200);
+  next();
+});
+
+app.use((req, res, next) => {
+  req.correlationId = req.headers['x-correlation-id'] || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  res.setHeader('X-Correlation-Id', req.correlationId);
   next();
 });
 
 // Логирование запросов
 app.use((req, res, next) => {
-  console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.path}`);
+  console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.path} corr=${req.correlationId}`);
   next();
 });
 
@@ -91,6 +91,70 @@ function sendToWindowsPrinter(windowsPrinterName, filePath) {
   });
 }
 
+function printSuccess({ req, res, status = 'QUEUED_OR_ACCEPTED', message, printer, jobId = '', details = {}, extra = {} }) {
+  return res.json({
+    ok: true,
+    status,
+    message,
+    printer: printer?.name || printer || '',
+    jobId,
+    correlationId: req.correlationId,
+    details,
+    ...extra,
+  });
+}
+
+function printError({ req, res, httpStatus = 500, code = 'PRINT_ERROR', message, source = 'MIDDLEWARE', details = '' }) {
+  return res.status(httpStatus).json({
+    ok: false,
+    status: 'FAILED',
+    message,
+    error: {
+      code,
+      message,
+      source,
+      retryable: httpStatus >= 500,
+      details,
+      correlationId: req.correlationId,
+    },
+    correlationId: req.correlationId,
+  });
+}
+
+function errorPayload({ code, message, source = 'MIDDLEWARE', retryable = false, details = '', correlationId }) {
+  return {
+    ok: false,
+    error: {
+      code,
+      message,
+      source,
+      retryable,
+      details,
+      correlationId,
+    },
+    legacyError: message,
+    correlationId,
+  };
+}
+
+function sendError(res, status, args) {
+  return res.status(status).json(errorPayload(args));
+}
+
+function replayIdempotent(res, key, cached, correlationId) {
+  const body = {
+    ok: cached.ok !== false,
+    oneCRef: cached.oneCRef || null,
+    queued: !!cached.queued,
+    message: cached.message || 'deduped',
+    error: cached.error || undefined,
+    legacyError: cached.legacyError || undefined,
+    correlationId,
+    idempotencyKey: key,
+  };
+  return res.status(cached.httpStatus || 200).json(body);
+}
+
 // Запрос к 1С HTTP-сервису
 async function fetch1C(urlPath, options = {}) {
   const { default: fetch } = await import('node-fetch');
@@ -132,8 +196,9 @@ app.get('/product', async (req, res) => {
 app.post('/update-product', (req, res) => {
   const p = req.body;
   if (!p || !p.articul) return res.status(400).json({ error: 'Нужен articul' });
+  const key = req.headers['idempotency-key'] || `update-product:${p.articul}:${Date.now()}`;
   updateProductCache(p);
-  addPendingChange('update-product', p);
+  addPendingChange('update-product', p, key);
   console.log(`[queue] update-product: артикул ${p.articul}`);
   res.json({ ok: true, message: 'Сохранено. Будет отправлено в 1С при синхронизации.' });
 });
@@ -155,12 +220,38 @@ app.post('/update-product', (req, res) => {
 // ──────────────────────────────────────────────────────────────
 app.post('/post-document', async (req, res) => {
   const { type, data } = req.body;
-  if (!type || !data) return res.status(400).json({ error: 'Нужны поля type и data' });
+  const key = req.headers['idempotency-key'] || `data-id:${data && data.id ? data.id : 'missing'}`;
+  const correlationId = req.correlationId;
+  const cached = getIdempotent(key);
+  if (cached) {
+    console.log(`[post-document] dedupe key=${key} doc=${data && data.id} corr=${correlationId}`);
+    return replayIdempotent(res, key, cached, correlationId);
+  }
+
+  if (!type || !data) {
+    const payload = errorPayload({
+      code: 'BAD_REQUEST',
+      message: 'Нужны поля type и data',
+      source: 'VALIDATION',
+      retryable: false,
+      correlationId,
+    });
+    rememberIdempotent(key, { ...payload, httpStatus: 400 });
+    return res.status(400).json(payload);
+  }
 
   if (!KNOWN_DOC_TYPES.has(type)) {
-    console.warn(`[post-document] Неизвестный тип: ${type} — кладём в очередь`);
-    addPendingChange('document', req.body);
-    return res.json({ ok: true, queued: true, message: 'Неизвестный тип, поставлен в очередь.' });
+    console.warn(`[post-document] Неизвестный тип: ${type} — кладём в очередь key=${key} corr=${correlationId}`);
+    addPendingChange('document', req.body, key);
+    const payload = {
+      ok: true,
+      queued: true,
+      oneCRef: null,
+      message: 'Неизвестный тип, поставлен в очередь.',
+      correlationId,
+    };
+    rememberIdempotent(key, { ...payload, httpStatus: 200 });
+    return res.json(payload);
   }
 
   // Пробуем синхронно отправить в 1С — тот же эндпоинт что использует sync.js
@@ -174,29 +265,41 @@ app.post('/post-document', async (req, res) => {
       const result = await r.json().catch(() => ({}));
       // 1С должна вернуть { ok: true, ref: "guid..." }
       const oneCRef = result.ref || result.Ref || result.oneCRef || null;
-      console.log(`[1C] document ${type} id=${data.id} OK, ref=${oneCRef}`);
-      return res.json({ ok: true, oneCRef, message: 'Документ проведён в 1С.' });
+      console.log(`[1C] document ${type} id=${data.id} OK, ref=${oneCRef} key=${key} corr=${correlationId}`);
+      const payload = { ok: true, oneCRef, message: 'Документ проведён в 1С.', correlationId };
+      rememberIdempotent(key, { ...payload, httpStatus: 200 });
+      return res.json(payload);
     }
 
     // 1С вернула ошибку проведения (недостаток товара, ошибка данных и т.п.)
     const errText = await r.text().catch(() => '');
-    console.error(`[1C] document ${type} ошибка ${r.status}: ${errText}`);
-    addPendingChange('document', req.body); // кладём в очередь для ручного разбора
-    return res.status(r.status).json({
-      ok: false,
-      error: `1С: ${errText || r.status}`,
-      queued: true,
+    console.error(`[1C] document ${type} ошибка ${r.status}: ${errText} key=${key} corr=${correlationId}`);
+    addPendingChange('document', req.body, key); // кладём в очередь для ручного разбора
+    const payload = errorPayload({
+      code: `ONE_C_HTTP_${r.status}`,
+      message: `1С: ${errText || r.status}`,
+      source: 'ONE_C',
+      retryable: r.status >= 500,
+      details: errText,
+      correlationId,
     });
+    payload.queued = true;
+    rememberIdempotent(key, { ...payload, httpStatus: r.status });
+    return res.status(r.status).json(payload);
 
   } catch (e) {
     // 1С недоступна (выключена, нет сети) — тихо кладём в очередь
-    console.warn(`[post-document] 1С недоступна (${e.message}), документ в очереди`);
-    addPendingChange('document', req.body);
-    return res.json({
+    console.warn(`[post-document] 1С недоступна (${e.message}), документ в очереди key=${key} corr=${correlationId}`);
+    addPendingChange('document', req.body, key);
+    const payload = {
       ok: true,
       queued: true,
+      oneCRef: null,
       message: '1С недоступна. Документ отправится автоматически при синхронизации.',
-    });
+      correlationId,
+    };
+    rememberIdempotent(key, { ...payload, httpStatus: 200 });
+    return res.json(payload);
   }
 });
 
@@ -212,7 +315,24 @@ app.post('/post-document', async (req, res) => {
 // ──────────────────────────────────────────────────────────────
 app.post('/cancel-document', async (req, res) => {
   const { docId, oneCRef } = req.body;
-  if (!oneCRef) return res.status(400).json({ error: 'Нужен oneCRef' });
+  const key = req.headers['idempotency-key'] || (oneCRef ? `cancel:${oneCRef}` : `cancel:${docId || 'missing'}`);
+  const correlationId = req.correlationId;
+  const cached = getIdempotent(key);
+  if (cached) {
+    console.log(`[cancel-document] dedupe key=${key} ref=${oneCRef} corr=${correlationId}`);
+    return replayIdempotent(res, key, cached, correlationId);
+  }
+  if (!oneCRef) {
+    const payload = errorPayload({
+      code: 'BAD_REQUEST',
+      message: 'Нужен oneCRef',
+      source: 'VALIDATION',
+      retryable: false,
+      correlationId,
+    });
+    rememberIdempotent(key, { ...payload, httpStatus: 400 });
+    return res.status(400).json(payload);
+  }
 
   try {
     const r = await fetch1C('/hs/sklad/cancel-document', {
@@ -221,24 +341,45 @@ app.post('/cancel-document', async (req, res) => {
     });
 
     if (r.ok) {
-      console.log(`[1C] cancel document ref=${oneCRef} OK`);
-      return res.json({ ok: true, message: 'Проведение отменено в 1С.' });
+      console.log(`[1C] cancel document ref=${oneCRef} OK key=${key} corr=${correlationId}`);
+      const payload = { ok: true, message: 'Проведение отменено в 1С.', correlationId };
+      rememberIdempotent(key, { ...payload, httpStatus: 200 });
+      return res.json(payload);
     }
 
     const errText = await r.text().catch(() => '');
-    console.error(`[1C] cancel document ошибка ${r.status}: ${errText}`);
-    return res.status(r.status).json({ ok: false, error: `1С вернула ${r.status}: ${errText}` });
+    console.error(`[1C] cancel document ошибка ${r.status}: ${errText} key=${key} corr=${correlationId}`);
+    const payload = errorPayload({
+      code: `ONE_C_HTTP_${r.status}`,
+      message: `1С вернула ${r.status}: ${errText}`,
+      source: 'ONE_C',
+      retryable: r.status >= 500,
+      details: errText,
+      correlationId,
+    });
+    rememberIdempotent(key, { ...payload, httpStatus: r.status });
+    return res.status(r.status).json(payload);
 
   } catch (e) {
-    console.error(`[cancel-document] Ошибка: ${e.message}`);
-    return res.status(500).json({ ok: false, error: e.message });
+    console.error(`[cancel-document] Ошибка: ${e.message} key=${key} corr=${correlationId}`);
+    const payload = errorPayload({
+      code: 'MIDDLEWARE_EXCEPTION',
+      message: e.message,
+      source: 'MIDDLEWARE',
+      retryable: true,
+      details: e.stack || e.message,
+      correlationId,
+    });
+    rememberIdempotent(key, { ...payload, httpStatus: 500 });
+    return res.status(500).json(payload);
   }
 });
 
 // ──────────────────────────────────────────────────────────────
 // GET /references — справочники 1С УНФ для настроек приложения
 //
-// Возвращает: организации, единицы измерения, виды цен, статьи списания.
+// Возвращает: организации, единицы измерения, виды цен, статьи списания, бренды,
+// курс валюты учёта.
 // Приложение автоматически подставляет первую организацию и ЕИ "м".
 //
 // В 1С HTTP-сервисе нужно реализовать GET /hs/sklad/references
@@ -247,7 +388,10 @@ app.post('/cancel-document', async (req, res) => {
 //   "organizations": [{ "name": "ИП Иванов", "ref": "..." }],
 //   "uoms":          [{ "name": "м", "ref": "..." }, { "name": "шт", "ref": "..." }],
 //   "priceTypes":    [{ "name": "Розничная", "ref": "..." }],
-//   "writeoffReasons": [{ "name": "Брак", "ref": "..." }]
+//   "writeoffReasons": [{ "name": "Брак", "ref": "..." }],
+//   "brands":        [{ "name": "Loro Piana", "ref": "..." }],
+//   "rubPerAccountingUnit": 100.5,
+//   "accountingCurrency": "UE"
 // }
 // ──────────────────────────────────────────────────────────────
 app.get('/references', async (req, res) => {
@@ -267,6 +411,9 @@ app.get('/references', async (req, res) => {
       uoms: [],
       priceTypes: [],
       writeoffReasons: [],
+      brands: [],
+      rubPerAccountingUnit: 0,
+      accountingCurrency: '',
     });
 
   } catch (e) {
@@ -277,6 +424,9 @@ app.get('/references', async (req, res) => {
       uoms: [],
       priceTypes: [],
       writeoffReasons: [],
+      brands: [],
+      rubPerAccountingUnit: 0,
+      accountingCurrency: '',
     });
   }
 });
@@ -356,7 +506,13 @@ app.post('/print-label', async (req, res) => {
     const templateFile = path.join(TEMPLATES_DIR, `${labelType}-label.zpl`);
 
     if (!fs.existsSync(templateFile)) {
-      return res.status(500).json({ error: `Шаблон не найден: ${labelType}-label.zpl` });
+      return printError({
+        req,
+        res,
+        httpStatus: 500,
+        code: 'PRINT_TEMPLATE_NOT_FOUND',
+        message: `Шаблон не найден: ${labelType}-label.zpl`,
+      });
     }
 
     const tpl = fs.readFileSync(templateFile, 'utf8');
@@ -392,27 +548,51 @@ app.post('/print-label', async (req, res) => {
                   || printers.find(p => p.defaultFor === `${labelType}-label`);
 
     if (!printer) {
-      return res.status(400).json({ error: `Принтер не найден: ${req.body.printerName || labelType}` });
+      return printError({
+        req,
+        res,
+        httpStatus: 400,
+        code: 'PRINT_PRINTER_NOT_FOUND',
+        message: `Принтер не найден: ${req.body.printerName || labelType}`,
+      });
     }
 
     if (printer.type === 'tcp') {
       await sendToTcp(printer.ip, printer.port || 9100, zpl);
-      console.log(`[print] ${labelType} → ${printer.ip}:${printer.port || 9100} ОК`);
-      return res.json({ ok: true, printer: printer.name, labelType });
+      const message = `${labelType === 'warehouse' ? 'Складская этикетка' : 'Этикетка'}: данные отправлены на ${printer.name}`;
+      console.log(`[print] ${labelType} → ${printer.ip}:${printer.port || 9100} ОК corr=${req.correlationId}`);
+      return printSuccess({
+        req,
+        res,
+        status: 'SENT_TO_SERVER',
+        message,
+        printer,
+        details: { transport: 'tcp', ip: printer.ip, port: printer.port || 9100 },
+        extra: { labelType },
+      });
     }
 
-    return res.status(400).json({ error: 'Принтер типа windows не поддерживается для ZPL-этикеток' });
+    return printError({
+      req,
+      res,
+      httpStatus: 400,
+      code: 'PRINT_UNSUPPORTED_PRINTER_TYPE',
+      message: 'Принтер типа windows не поддерживается для ZPL-этикеток',
+      details: `printer=${printer.name}, type=${printer.type}`,
+    });
 
   } catch (e) {
     console.error('[print-label] Ошибка:', e.message);
-    return res.status(500).json({ error: e.message });
+    return printError({ req, res, httpStatus: 500, message: e.message, details: e.stack || '' });
   }
 });
 
 // POST /print-hanger — хангер: 1С генерирует PDF, мы печатаем на Windows-принтер
 app.post('/print-hanger', async (req, res) => {
   const { articul, uid, printerName } = req.body;
-  if (!articul) return res.status(400).json({ error: 'Нужен articul' });
+  if (!articul) {
+    return printError({ req, res, httpStatus: 400, code: 'PRINT_ARTICUL_REQUIRED', message: 'Нужен articul' });
+  }
 
   try {
     const r = await fetch1C(
@@ -422,7 +602,14 @@ app.post('/print-hanger', async (req, res) => {
 
     if (!r.ok) {
       const txt = await r.text().catch(() => '');
-      return res.status(r.status).json({ error: `1С вернула ${r.status}: ${txt}` });
+      return printError({
+        req,
+        res,
+        httpStatus: r.status,
+        code: 'PRINT_ONE_C_PDF_ERROR',
+        source: 'ONE_C',
+        message: `1С вернула ${r.status}: ${txt}`,
+      });
     }
 
     const buf     = await r.buffer();
@@ -435,20 +622,44 @@ app.post('/print-hanger', async (req, res) => {
 
     if (!printer) {
       fs.unlinkSync(tmpFile);
-      return res.status(400).json({ error: 'Принтер хангера не настроен' });
+      return printError({
+        req,
+        res,
+        httpStatus: 400,
+        code: 'PRINT_PRINTER_NOT_FOUND',
+        message: 'Принтер хангера не настроен',
+      });
     }
 
     if (printer.type === 'windows') {
       await sendToWindowsPrinter(printer.windowsName, tmpFile);
-      console.log(`[print] hanger ${articul} → ${printer.windowsName} ОК`);
+      console.log(`[print] hanger ${articul} → ${printer.windowsName} ОК corr=${req.correlationId}`);
+    } else {
+      fs.unlinkSync(tmpFile);
+      return printError({
+        req,
+        res,
+        httpStatus: 400,
+        code: 'PRINT_UNSUPPORTED_PRINTER_TYPE',
+        message: 'Хангер поддерживает только Windows-принтер',
+        details: `printer=${printer.name}, type=${printer.type}`,
+      });
     }
 
     setTimeout(() => { try { fs.unlinkSync(tmpFile); } catch {} }, 5000);
-    res.json({ ok: true, printer: printer.name, articul });
+    printSuccess({
+      req,
+      res,
+      status: 'QUEUED_OR_ACCEPTED',
+      message: `Хангер передан в очередь ${printer.name}`,
+      printer,
+      details: { transport: 'windows-print', windowsName: printer.windowsName },
+      extra: { articul },
+    });
 
   } catch (e) {
     console.error('[print-hanger] Ошибка:', e.message);
-    res.status(500).json({ error: e.message });
+    printError({ req, res, httpStatus: 500, message: e.message, details: e.stack || '' });
   }
 });
 
@@ -456,7 +667,7 @@ app.post('/print-hanger', async (req, res) => {
 app.post('/print-a4', async (req, res) => {
   const { articuls, printerName } = req.body;
   if (!Array.isArray(articuls) || !articuls.length) {
-    return res.status(400).json({ error: 'Нужен массив articuls' });
+    return printError({ req, res, httpStatus: 400, code: 'PRINT_ARTICULS_REQUIRED', message: 'Нужен массив articuls' });
   }
 
   try {
@@ -468,7 +679,14 @@ app.post('/print-a4', async (req, res) => {
 
     if (!r.ok) {
       const txt = await r.text().catch(() => '');
-      return res.status(r.status).json({ error: `1С вернула ${r.status}: ${txt}` });
+      return printError({
+        req,
+        res,
+        httpStatus: r.status,
+        code: 'PRINT_ONE_C_PDF_ERROR',
+        source: 'ONE_C',
+        message: `1С вернула ${r.status}: ${txt}`,
+      });
     }
 
     const buf     = await r.buffer();
@@ -481,23 +699,49 @@ app.post('/print-a4', async (req, res) => {
 
     if (!printer) {
       fs.unlinkSync(tmpFile);
-      return res.status(400).json({ error: 'Принтер A4 не настроен' });
+      return printError({
+        req,
+        res,
+        httpStatus: 400,
+        code: 'PRINT_PRINTER_NOT_FOUND',
+        message: 'Принтер A4 не настроен',
+      });
     }
 
     if (printer.type === 'tcp') {
       await sendToTcp(printer.ip, printer.port || 9100, buf.toString('binary'));
     } else if (printer.type === 'windows') {
       await sendToWindowsPrinter(printer.windowsName, tmpFile);
+    } else {
+      fs.unlinkSync(tmpFile);
+      return printError({
+        req,
+        res,
+        httpStatus: 400,
+        code: 'PRINT_UNSUPPORTED_PRINTER_TYPE',
+        message: 'Неподдерживаемый тип принтера A4',
+        details: `printer=${printer.name}, type=${printer.type}`,
+      });
     }
 
-    console.log(`[print] a4 (${articuls.length} поз.) → ${printer.name} ОК`);
+    console.log(`[print] a4 (${articuls.length} поз.) → ${printer.name} ОК corr=${req.correlationId}`);
     setTimeout(() => { try { fs.unlinkSync(tmpFile); } catch {} }, 5000);
 
-    res.json({ ok: true, printer: printer.name, count: articuls.length });
+    printSuccess({
+      req,
+      res,
+      status: printer.type === 'tcp' ? 'SENT_TO_SERVER' : 'QUEUED_OR_ACCEPTED',
+      message: printer.type === 'tcp'
+        ? `A4: данные отправлены на ${printer.name}`
+        : `A4 передан в очередь ${printer.name}`,
+      printer,
+      details: { transport: printer.type, windowsName: printer.windowsName || '', ip: printer.ip || '', port: printer.port || 9100 },
+      extra: { count: articuls.length },
+    });
 
   } catch (e) {
     console.error('[print-a4] Ошибка:', e.message);
-    res.status(500).json({ error: e.message });
+    printError({ req, res, httpStatus: 500, message: e.message, details: e.stack || '' });
   }
 });
 
@@ -505,15 +749,16 @@ app.post('/print-a4', async (req, res) => {
 //  АВТОСИНХРОНИЗАЦИЯ
 // ══════════════════════════════════════════════════════════════
 
-// Каждый день в 23:00 — сбрасываем накопившуюся очередь в 1С
-cron.schedule('0 23 * * *', async () => {
-  console.log('[cron] Запуск ночной синхронизации...');
-  await runSync();
-}, { timezone: 'Europe/Moscow' });
-
 // ── Запуск ────────────────────────────────────────────────────
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`
+if (require.main === module) {
+  // Каждый день в 23:00 — сбрасываем накопившуюся очередь в 1С
+  cron.schedule('0 23 * * *', async () => {
+    console.log('[cron] Запуск ночной синхронизации...');
+    await runSync();
+  }, { timezone: 'Europe/Moscow' });
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`
 ┌──────────────────────────────────────────────┐
 │   Буферный сервер WHstock запущен            │
 │   http://localhost:${PORT}                      │
@@ -526,4 +771,7 @@ app.listen(PORT, '0.0.0.0', () => {
 │   Авто-синхронизация: каждый день в 23:00    │
 └──────────────────────────────────────────────┘
 `);
-});
+  });
+}
+
+module.exports = app;

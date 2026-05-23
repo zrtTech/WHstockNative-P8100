@@ -8,14 +8,14 @@
 
     <!-- Здание склада -->
     <path
-        android:fillColor="#33FFFFFF"
+        android:fillColor="@color/kiosk_ripple_on_dark"
         android:pathData="M8,68 L72,68 L72,30 L40,12 L8,30 Z" />
 
     <!-- Контур склада -->
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M8,68 L72,68 L72,30 L40,12 L8,30 Z"
-        android:strokeColor="#AADDFFFF"
+        android:strokeColor="@color/kiosk_text_dim"
         android:strokeWidth="2.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
@@ -24,46 +24,48 @@
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M6,32 L40,10 L74,32"
-        android:strokeColor="#D9E5F7"
+        android:strokeColor="@color/kiosk_text_dim"
         android:strokeWidth="3"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 
     <!-- Ворота (центр) -->
     <path
-        android:fillColor="#44FFFFFF"
+        android:fillColor="@color/kiosk_card_scrim"
         android:pathData="M28,68 L28,46 Q28,42 32,42 L48,42 Q52,42 52,46 L52,68 Z" />
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M28,68 L28,46 Q28,42 32,42 L48,42 Q52,42 52,46 L52,68 Z"
-        android:strokeColor="#88AADDFF"
+        android:strokeColor="@color/kiosk_text_dim"
         android:strokeWidth="2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 
     <!-- Окно левое -->
     <path
-        android:fillColor="#33FFFFFF"
+        android:fillColor="@color/kiosk_ripple_on_dark"
         android:pathData="M14,40 L24,40 L24,56 L14,56 Z" />
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M14,40 L24,40 L24,56 L14,56 Z"
-        android:strokeColor="#66AADDFF"
+        android:strokeColor="@color/kiosk_stroke"
         android:strokeWidth="1.5" />
 
     <!-- Окно правое -->
     <path
-        android:fillColor="#33FFFFFF"
+        android:fillColor="@color/kiosk_ripple_on_dark"
         android:pathData="M56,40 L66,40 L66,56 L56,56 Z" />
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M56,40 L66,40 L66,56 L56,56 Z"
-        android:strokeColor="#66AADDFF"
+        android:strokeColor="@color/kiosk_stroke"
         android:strokeWidth="1.5" />
 
     <!-- Звезда/блик на крыше -->
     <path
-        android:fillColor="#992563EB"
+        android:fillColor="@color/primary"
         android:pathData="M40,14 L42,20 L48,20 L43.5,23.5 L45.5,30 L40,26 L34.5,30 L36.5,23.5 L32,20 L38,20 Z" />
 
 </vector>
+
+

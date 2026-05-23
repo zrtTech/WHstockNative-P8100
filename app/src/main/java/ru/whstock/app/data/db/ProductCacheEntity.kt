@@ -12,6 +12,7 @@ data class ProductCacheEntity(
     val namePrint: String,
     val fullName: String,
     val priceRub: Double,
+    val priceUe: Double = 0.0,
     val width: String,
     val composition: String,
     val brand: String,

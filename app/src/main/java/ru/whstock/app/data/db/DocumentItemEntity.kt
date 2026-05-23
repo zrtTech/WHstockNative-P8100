@@ -15,7 +15,10 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("documentId")]
+    indices = [
+        Index("documentId"),
+        Index("art")
+    ]
 )
 data class DocumentItemEntity(
     @PrimaryKey val id: String,

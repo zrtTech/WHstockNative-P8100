@@ -1,9 +1,5 @@
 const { getPendingChanges, markSynced, markError, resetErrors, upsertProduct } = require('./db');
-
-// Адрес 1С — публикация на IIS порт 80, путь /unf
-const C1_BASE_URL = 'http://localhost/unf';
-const C1_USER = 'Admin';             // логин 1С — замените на свой
-const C1_PASS = 'Zakaz#38013759';   // пароль 1С — замените на свой
+const { C1_BASE_URL, C1_USER, C1_PASS } = require('./middleware-config');
 
 function authHeader() {
   return 'Basic ' + Buffer.from(`${C1_USER}:${C1_PASS}`).toString('base64');

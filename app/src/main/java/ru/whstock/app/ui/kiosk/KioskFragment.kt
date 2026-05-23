@@ -1,5 +1,6 @@
 package ru.whstock.app.ui.kiosk
 
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
@@ -35,8 +36,8 @@ import ru.whstock.app.ui.showCharacteristicPicker
 import ru.whstock.app.databinding.DialogA4PreviewBinding
 import ru.whstock.app.databinding.FragmentKioskBinding
 import ru.whstock.app.domain.model.Product
-import ru.whstock.app.ui.A4ItemDetails
 import ru.whstock.app.ui.A4BufferAddResult
+import ru.whstock.app.domain.model.A4ItemDetails
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.appContainer
 import ru.whstock.app.core.scanner.ClipboardScanHelper
@@ -215,6 +216,10 @@ class KioskFragment : Fragment(), ScanConsumer {
         val v = value.trim()
         if (v.isBlank()) return
         binding.manualSearchInput?.text?.clear()
+        if (mainViewModel.a4CollectMode.value) {
+            lifecycleScope.launch { collectA4Item(v, clearInputAfter = false, refocusInput = true) }
+            return
+        }
         viewModel.search(v, explicitType = if (v.contains("-")) null else "articul")
     }
 
@@ -230,7 +235,11 @@ class KioskFragment : Fragment(), ScanConsumer {
                 val value = input.text.toString().trim()
                 if (value.isNotBlank()) {
                     lastSearchFromBarcode = false
-                    viewModel.search(value, explicitType = if (value.contains("-")) null else "articul")
+                    if (mainViewModel.a4CollectMode.value) {
+                        lifecycleScope.launch { collectA4Item(value, clearInputAfter = false, refocusInput = false) }
+                    } else {
+                        viewModel.search(value, explicitType = if (value.contains("-")) null else "articul")
+                    }
                 }
             }
             .setNegativeButton("Отмена", null)
@@ -303,10 +312,44 @@ class KioskFragment : Fragment(), ScanConsumer {
         val collectMode = mainViewModel.a4CollectMode.value
         binding.a4Status.text = buildString {
             append("$count/${MainViewModel.A4_BUFFER_LIMIT}")
-            if (collectMode) append(" ✓")
+            append(if (collectMode) " • сбор" else " • киоск")
         }
         binding.a4ToggleButton.text =
-            if (collectMode) "Режим сбора включён" else "Собрать лист этикеток"
+            if (collectMode) "Идёт сбор A4" else "Включить сбор A4"
+        applyA4ModeColors(collectMode)
+    }
+
+    private fun applyA4ModeColors(collectMode: Boolean) {
+        if (_binding == null) return
+        val hasSidePanel = binding.root.findViewById<RecyclerView>(R.id.a4_panel_list) != null
+        val activeFill = ContextCompat.getColor(requireContext(), R.color.kiosk_collect_fill)
+        val activeStroke = ContextCompat.getColor(requireContext(), R.color.kiosk_collect_stroke)
+        val activeText = ContextCompat.getColor(requireContext(), R.color.on_primary)
+        val activeTextOnLight = ContextCompat.getColor(requireContext(), R.color.kiosk_collect_text)
+        val inactiveStroke = ContextCompat.getColor(
+            requireContext(),
+            if (hasSidePanel) R.color.outline else R.color.kiosk_outline_on_dark
+        )
+        val inactiveText = ContextCompat.getColor(
+            requireContext(),
+            if (hasSidePanel) R.color.primary else R.color.kiosk_text_subtle
+        )
+
+        binding.a4ToggleButton.backgroundTintList = ColorStateList.valueOf(
+            if (collectMode) activeFill else ContextCompat.getColor(requireContext(), android.R.color.transparent)
+        )
+        binding.a4ToggleButton.setTextColor(if (collectMode) activeText else inactiveText)
+        binding.a4ToggleButton.strokeColor = ColorStateList.valueOf(if (collectMode) activeStroke else inactiveStroke)
+        binding.a4ToggleButton.strokeWidth = if (collectMode) 2.dp() else 1.dp()
+
+        binding.a4Status.setTextColor(if (collectMode) activeTextOnLight else inactiveText)
+        binding.a4Status.setTypeface(
+            binding.a4Status.typeface,
+            if (collectMode) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
+        )
+
+        binding.a4PreviewButton.strokeColor = ColorStateList.valueOf(if (collectMode) activeStroke else inactiveStroke)
+        binding.a4PreviewButton.setTextColor(if (collectMode) activeTextOnLight else inactiveText)
     }
 
     private fun showA4PreviewDialog() {
@@ -467,7 +510,7 @@ class KioskFragment : Fragment(), ScanConsumer {
         lifecycleScope.launch {
             val result = appContainer.printRepository.printA4(items)
             if (result.isSuccess) {
-                Toast.makeText(requireContext(), "Лист A4 отправлен на печать", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), result.getOrNull()?.message ?: "A4 передан в печать", Toast.LENGTH_SHORT).show()
                 mainViewModel.clearA4Buffer()
                 if (closeAfter) {
                     a4Dialog?.dismiss()

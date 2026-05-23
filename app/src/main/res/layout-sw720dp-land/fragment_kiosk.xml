@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Kiosk — landscape tablet (≥720dp land).
+    Левая зона: заголовок + логотип-кольцо + поиск.
+    Правая панель: A4 буфер на светлой рабочей поверхности.
+    Все ID сохранены для совместимости с KioskFragment.kt.
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_kiosk">
 
-    <!-- ══════════════════════════════════════════════════
-         ОСНОВНОЙ КОНТЕНТ КИОСКА
-         ══════════════════════════════════════════════════ -->
+    <!-- ══════════ ОСНОВНОЙ КОНТЕНТ ══════════ -->
     <LinearLayout
         android:id="@+id/kiosk_content"
         android:layout_width="match_parent"
@@ -16,7 +20,7 @@
         android:orientation="horizontal"
         android:padding="20dp">
 
-        <!-- Левая зона (72%): Сканирование + поиск -->
+        <!-- ─── Левая зона (72%): заголовок + поиск ─── -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -25,14 +29,13 @@
             android:gravity="center"
             android:orientation="vertical">
 
-            <!-- Большой заголовок — виден с расстояния -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:text="ПОДНЕСИТЕ ШТРИХКОД"
-                android:textColor="@android:color/white"
-                android:textSize="44sp"
+                android:textColor="@color/on_primary"
+                android:textSize="42sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -41,40 +44,40 @@
                 android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:text="к сканеру для просмотра информации о товаре"
-                android:textColor="@color/kiosk_text_muted"
-                android:textSize="18sp" />
+                android:textColor="@color/kiosk_text_subtle"
+                android:textSize="17sp" />
 
-            <!-- Анимированный индикатор сканера -->
+            <!-- Логотип в кольце (вместо большого цветного круга) -->
             <FrameLayout
-                android:layout_width="100dp"
-                android:layout_height="100dp"
-                android:layout_marginTop="36dp"
-                android:layout_marginBottom="36dp">
+                android:layout_width="120dp"
+                android:layout_height="120dp"
+                android:layout_marginTop="28dp"
+                android:layout_marginBottom="28dp">
 
                 <View
                     android:id="@+id/scan_pulse_dot"
-                    android:layout_width="100dp"
-                    android:layout_height="100dp"
-                    android:layout_gravity="center"
-                    android:background="@drawable/bg_scan_pulse_dot" />
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_kiosk_logo_ring" />
 
-                <View
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                <ImageView
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
                     android:layout_gravity="center"
-                    android:background="@drawable/bg_icon_circle_blue" />
+                    android:contentDescription="Логотип склада"
+                    android:src="@drawable/ic_kiosk_logo" />
             </FrameLayout>
 
-            <!-- Поиск — карточка на тёмном фоне -->
+            <!-- Поле поиска -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="48dp"
                 android:layout_marginEnd="48dp"
-                app:cardBackgroundColor="#1AFFFFFF"
+                app:cardBackgroundColor="@color/surface_card"
                 app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
-                app:strokeColor="@color/kiosk_stroke_soft"
+                app:strokeColor="@color/kiosk_scan_accent"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -87,7 +90,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="или введите артикул вручную"
-                        android:textColor="#99B8C8DE"
+                        android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
 
                     <EditText
@@ -97,6 +100,7 @@
                         android:layout_marginTop="10dp"
                         android:background="@drawable/bg_text_field"
                         android:hint="Артикул или штрихкод"
+                        android:imeOptions="actionSearch"
                         android:inputType="textVisiblePassword"
                         android:minHeight="56dp"
                         android:paddingStart="16dp"
@@ -105,25 +109,40 @@
                         android:textColor="@color/text_primary"
                         android:textSize="20sp" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/kiosk_clipboard_paste_button"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:minHeight="48dp"
-                        android:text="@string/kiosk_paste_from_clipboard"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp" />
+                        android:orientation="horizontal">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/manual_search_button"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:minHeight="52dp"
-                        android:text="Найти товар"
-                        android:textSize="17sp" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/manual_search_button"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="8dp"
+                            android:minHeight="52dp"
+                            android:text="Найти товар"
+                            android:textSize="16sp"
+                            app:cornerRadius="14dp"
+                            app:icon="@drawable/ic_search"
+                            app:iconGravity="textStart"
+                            app:iconPadding="10dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/kiosk_clipboard_paste_button"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:minHeight="52dp"
+                            android:text="@string/kiosk_paste_from_clipboard"
+                            android:textColor="@color/primary"
+                            android:textSize="14sp"
+                            app:cornerRadius="14dp"
+                            app:strokeColor="@color/outline"
+                            app:strokeWidth="1dp" />
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -132,9 +151,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:indeterminateTint="@color/kiosk_scan_accent"
                 android:visibility="gone" />
 
-            <!-- Вход персонала — внизу, незаметно -->
             <Space
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -146,19 +165,20 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/manager_login"
-                android:textColor="@color/kiosk_text_login"
-                android:textSize="13sp" />
+                android:textColor="@color/kiosk_text_subtle"
+                android:textSize="13sp"
+                app:rippleColor="@color/kiosk_ripple_on_dark" />
         </LinearLayout>
 
-        <!-- Правая панель (28%): A4 буфер -->
+        <!-- ─── Правая панель (28%): A4 ─── -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="0.28"
-            app:cardBackgroundColor="@color/surface"
+            app:cardBackgroundColor="@color/surface_card"
             app:cardCornerRadius="24dp"
             app:cardElevation="0dp"
-            app:strokeColor="@color/divider"
+            app:strokeColor="@color/outline"
             app:strokeWidth="1dp">
 
             <LinearLayout
@@ -176,7 +196,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Печать листа A4"
+                        android:text="Лист A4"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -191,7 +211,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="0/10"
-                        android:textColor="@color/secondary"
+                        android:textColor="@color/text_secondary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -203,7 +223,11 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:minHeight="44dp"
-                    android:text="Собрать лист этикеток" />
+                    android:text="Собрать лист"
+                    android:textColor="@color/primary"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="@color/outline"
+                    app:strokeWidth="1dp" />
 
                 <View
                     android:layout_width="match_parent"
@@ -226,15 +250,16 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:minHeight="44dp"
-                    android:text="Открыть A4" />
+                    android:text="Открыть A4"
+                    android:textColor="@color/primary"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="@color/outline"
+                    app:strokeWidth="1dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 
-    <!-- ══════════════════════════════════════════════════
-         СКРИНСЕЙВЕР — появляется после простоя
-         Нажатие или сканирование штрихкода скрывает его
-         ══════════════════════════════════════════════════ -->
+    <!-- ══════════ СКРИНСЕЙВЕР ══════════ -->
     <FrameLayout
         android:id="@+id/screensaver_overlay"
         android:layout_width="match_parent"
@@ -263,7 +288,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="28dp"
                 android:text="@string/kiosk_title"
-                android:textColor="@android:color/white"
+                android:textColor="@color/on_primary"
                 android:textSize="42sp"
                 android:textStyle="bold" />
 
@@ -272,7 +297,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="Поднесите штрихкод к сканеру"
-                android:textColor="#AAB8C8DE"
+                android:textColor="@color/kiosk_text_subtle"
                 android:textSize="22sp" />
 
             <View

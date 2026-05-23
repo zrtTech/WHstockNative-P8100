@@ -10,7 +10,7 @@ object DateFormats {
         timeZone = TimeZone.getTimeZone("UTC")
     }
 
-    private val displayFormatter = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("ru"))
+    private val displayFormatter = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.forLanguageTag("ru"))
 
     fun toIso(timestamp: Long): String = isoFormatter.format(Date(timestamp))
 

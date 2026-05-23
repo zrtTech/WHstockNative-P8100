@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Tablet (≥600dp) — крупнее всё: hit-таргеты 64dp, hero-кнопки 72dp,
+    радиусы шире, типографика на 2-3sp выше, чтобы текст читался с метра.
+-->
+<resources>
+    <dimen name="space_2">3dp</dimen>
+    <dimen name="space_4">6dp</dimen>
+    <dimen name="space_6">8dp</dimen>
+    <dimen name="space_8">10dp</dimen>
+    <dimen name="space_10">12dp</dimen>
+    <dimen name="space_12">14dp</dimen>
+    <dimen name="space_14">18dp</dimen>
+    <dimen name="space_16">20dp</dimen>
+    <dimen name="space_20">24dp</dimen>
+    <dimen name="space_24">32dp</dimen>
+    <dimen name="space_28">36dp</dimen>
+    <dimen name="space_32">40dp</dimen>
+    <dimen name="space_40">52dp</dimen>
+
+    <dimen name="touch_min">56dp</dimen>
+    <dimen name="touch_button">64dp</dimen>
+    <dimen name="touch_hero">72dp</dimen>
+
+    <dimen name="radius_xs">10dp</dimen>
+    <dimen name="radius_sm">14dp</dimen>
+    <dimen name="radius_md">18dp</dimen>
+    <dimen name="radius_lg">24dp</dimen>
+    <dimen name="radius_xl">32dp</dimen>
+
+    <dimen name="text_caption">12sp</dimen>
+    <dimen name="text_label">13sp</dimen>
+    <dimen name="text_body_sm">14sp</dimen>
+    <dimen name="text_body">17sp</dimen>
+    <dimen name="text_title_sm">19sp</dimen>
+    <dimen name="text_title">22sp</dimen>
+    <dimen name="text_headline">28sp</dimen>
+    <dimen name="text_display_sm">34sp</dimen>
+    <dimen name="text_display">42sp</dimen>
+    <dimen name="text_money">48sp</dimen>
+
+    <!-- Master-detail / dialog ширины -->
+    <dimen name="master_pane_width">340dp</dimen>
+    <dimen name="dialog_max_width">560dp</dimen>
+    <dimen name="content_max_width">880dp</dimen>
+    <dimen name="nav_rail_width">96dp</dimen>
+</resources>

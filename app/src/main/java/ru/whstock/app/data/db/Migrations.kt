@@ -271,6 +271,104 @@ object Migrations {
         }
     }
 
+    /**
+     * Migration 11 → 12: add priceUe column to product_cache.
+     * Existing rows default to 0.0 (no UE price known yet).
+     */
+    val MIGRATION_11_12 = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE product_cache ADD COLUMN priceUe REAL NOT NULL DEFAULT 0.0")
+        }
+    }
+
+    /**
+     * Migration 12 -> 13: structured outbox error diagnostics.
+     *
+     * Existing `lastError` strings are preserved and copied into `lastErrorDetails`.
+     * New fields let the UI and export distinguish network / middleware / 1C /
+     * validation failures without parsing Russian human text.
+     */
+    val MIGRATION_12_13 = object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE outbox ADD COLUMN lastErrorSource TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE outbox ADD COLUMN lastErrorSeverity TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE outbox ADD COLUMN lastErrorRetryable INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE outbox ADD COLUMN lastErrorHttpCode INTEGER")
+            db.execSQL("ALTER TABLE outbox ADD COLUMN lastErrorCode TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE outbox ADD COLUMN lastErrorDetails TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE outbox ADD COLUMN lastCorrelationId TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE outbox ADD COLUMN lastPayloadJson TEXT NOT NULL DEFAULT ''")
+            db.execSQL(
+                """
+                UPDATE outbox
+                SET lastErrorSource = CASE WHEN lastError IS NULL OR lastError = '' THEN '' ELSE 'UNKNOWN' END,
+                    lastErrorSeverity = CASE WHEN lastError IS NULL OR lastError = '' THEN '' ELSE 'ERROR' END,
+                    lastErrorCode = CASE WHEN lastError IS NULL OR lastError = '' THEN '' ELSE 'LEGACY_ERROR' END,
+                    lastErrorDetails = COALESCE(lastError, '')
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_outbox_lastAttemptAt ON outbox(lastAttemptAt)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_outbox_attempts ON outbox(attempts)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_outbox_lastErrorCode ON outbox(lastErrorCode)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_document_items_art ON document_items(art)")
+        }
+    }
+
+    /**
+     * Migration 13 -> 14: persist short-lived UI work queues.
+     *
+     * A4 label collection and manager accumulated edits used to live only in
+     * MainViewModel memory. Persisting them prevents losing scanned work after
+     * process death, device sleep, or app restart.
+     */
+    val MIGRATION_13_14 = object : Migration(13, 14) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS a4_buffer_items (
+                    art TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    priceRub REAL NOT NULL,
+                    totalMeters REAL NOT NULL,
+                    updatedAt INTEGER NOT NULL,
+                    PRIMARY KEY(art)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_a4_buffer_items_position ON a4_buffer_items(position)")
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS pending_product_edits (
+                    articul TEXT NOT NULL,
+                    baselineJson TEXT NOT NULL,
+                    currentJson TEXT NOT NULL,
+                    timestamp INTEGER NOT NULL,
+                    PRIMARY KEY(articul)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_pending_product_edits_timestamp ON pending_product_edits(timestamp)")
+        }
+    }
+
+    /**
+     * Migration 14 -> 15: idempotency for accumulated manager edits.
+     *
+     * `editId` — стабильный id правки (для трассируемости и идемпотентности).
+     * `documentsCreated` — флаг, что документы остатков/цены уже созданы в outbox;
+     * защищает от дублирования документов при повторной отправке очереди, если
+     * сетевой push упал уже после создания документов.
+     *
+     * Существующие строки получают стабильный editId и documentsCreated = 0.
+     */
+    val MIGRATION_14_15 = object : Migration(14, 15) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE pending_product_edits ADD COLUMN editId TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE pending_product_edits ADD COLUMN documentsCreated INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE pending_product_edits SET editId = lower(hex(randomblob(16))) WHERE editId = ''")
+        }
+    }
+
     val ALL = arrayOf<Migration>(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -281,6 +379,10 @@ object Migrations {
         MIGRATION_7_8,
         MIGRATION_8_9,
         MIGRATION_9_10,
-        MIGRATION_10_11
+        MIGRATION_10_11,
+        MIGRATION_11_12,
+        MIGRATION_12_13,
+        MIGRATION_13_14,
+        MIGRATION_14_15
     )
 }

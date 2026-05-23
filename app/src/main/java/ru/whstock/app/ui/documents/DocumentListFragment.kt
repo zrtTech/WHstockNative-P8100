@@ -9,6 +9,8 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
 import ru.whstock.app.R
 import ru.whstock.app.databinding.DialogCreateDocumentBinding
@@ -28,7 +30,9 @@ import ru.whstock.app.core.common.setSafeOnClickListener
 import ru.whstock.app.MainActivity
 import ru.whstock.app.core.scanner.ScanConsumer
 import ru.whstock.app.databinding.FragmentDocumentListBinding
+import ru.whstock.app.domain.model.DocumentStatus
 import ru.whstock.app.domain.model.DocumentType
+import ru.whstock.app.domain.model.SyncState
 import ru.whstock.app.domain.model.WarehouseDocument
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.adapter.DocumentAdapter
@@ -59,6 +63,8 @@ class DocumentListFragment : Fragment(), ScanConsumer {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        applySafeTopInset(view)
+
         adapter = DocumentAdapter { document ->
             (requireActivity() as MainActivity).openDocumentEditor(
                 documentId = document.id,
@@ -83,6 +89,20 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         }
     }
 
+    private fun applySafeTopInset(view: View) {
+        val initialLeft = view.paddingLeft
+        val initialTop = view.paddingTop
+        val initialRight = view.paddingRight
+        val initialBottom = view.paddingBottom
+        val comfortGap = resources.getDimensionPixelSize(R.dimen.space_12)
+        ViewCompat.setOnApplyWindowInsetsListener(view) { target, insets ->
+            val statusTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            target.setPadding(initialLeft, initialTop + statusTop + comfortGap, initialRight, initialBottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(view)
+    }
+
     override fun onResume() {
         super.onResume()
         _binding?.searchInput?.post {
@@ -104,8 +124,13 @@ class DocumentListFragment : Fragment(), ScanConsumer {
 
     private fun renderDocuments(docs: List<WarehouseDocument>) {
         val currentType = viewModel.type.value
-        val activeCount = docs.count { it.status.name == "ACTIVE" }
+        val activeCount = docs.count { it.status == DocumentStatus.ACTIVE }
         val closedCount = docs.size - activeCount
+        val pendingCount = docs.count {
+            it.syncState == SyncState.PENDING ||
+                it.syncState == SyncState.QUEUED_ON_SERVER ||
+                it.syncState == SyncState.ERROR
+        }
 
         // Chip: показывает название раздела + иконку (не «Раздел», а «Приёмка», «Списание»…)
         val white = ContextCompat.getColor(requireContext(), android.R.color.white)
@@ -115,17 +140,16 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         binding.sectionChip.chipIcon = ContextCompat.getDrawable(requireContext(), sectionIcon(currentType))
         binding.sectionChip.chipIconTint = android.content.res.ColorStateList.valueOf(white)
 
-        // Шапка карточки: лёгкий тинт контейнерным цветом раздела
         binding.headerCard?.setCardBackgroundColor(
-            ContextCompat.getColor(requireContext(), sectionContainer(currentType))
+            ContextCompat.getColor(requireContext(), R.color.surface)
         )
 
         binding.sectionTitle.text = currentType.title
-        binding.summaryText.text = getString(R.string.documents_section_summary, activeCount, closedCount)
+        binding.summaryText.text = "Актив: $activeCount • Закрыт: $closedCount • Очередь: $pendingCount"
         adapter.submitList(docs)
         binding.emptyView.visibility = if (docs.isEmpty()) View.VISIBLE else View.GONE
         if (docs.isEmpty()) {
-            binding.emptyView.text = getString(R.string.empty_documents_by_type, currentType.title)
+            binding.emptyView.text = "Нет документов типа «${currentType.title}».\nНажмите «Создать», чтобы начать."
         }
     }
 

@@ -9,12 +9,14 @@
     <path
         android:fillColor="@android:color/transparent"
         android:pathData="M20.59,13.41L13.42,20.58C13.04,20.97 12.52,21.18 12,21.18C11.48,21.18 10.96,20.97 10.58,20.58L2.59,12.59C2.21,12.21 2,11.7 2,11.17V4C2,2.9 2.9,2 4,2H11.17C11.7,2 12.21,2.21 12.59,2.59L20.59,10.59C21.37,11.37 21.37,12.63 20.59,13.41Z"
-        android:strokeColor="#FF000000"
+        android:strokeColor="@color/text_primary"
         android:strokeWidth="2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <!-- Точка (отверстие) ценника -->
     <path
-        android:fillColor="#FF000000"
+        android:fillColor="@color/text_primary"
         android:pathData="M7,7m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0" />
 </vector>
+
+

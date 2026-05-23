@@ -325,7 +325,7 @@ class SyncPayloadMappingTest {
         // locale-independent.
         val defaultLocale = java.util.Locale.getDefault()
         try {
-            java.util.Locale.setDefault(java.util.Locale("ru", "RU"))
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ru-RU"))
             val d = doc(DocumentType.RECEIVE, items = listOf(item(meters = 3.5)))
             val p = d.toPayload(baseSettings).items[0]
             assertFalse("meters must use dot, not comma — got ${p.meters}", p.meters!!.contains(","))

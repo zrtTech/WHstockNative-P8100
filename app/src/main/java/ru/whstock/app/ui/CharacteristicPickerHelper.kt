@@ -1,5 +1,6 @@
 package ru.whstock.app.ui
 
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -8,18 +9,30 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import ru.whstock.app.R
 import ru.whstock.app.domain.model.Product
 import ru.whstock.app.domain.model.ProductCharacteristic
+import java.util.WeakHashMap
 
 /**
- * Показывает красивый BottomSheet для выбора характеристики товара.
+ * Показывает диалог для выбора характеристики товара.
  * Используется в KioskFragment, ProductCardFragment и DocumentEditorFragment.
  *
+ * Особенности:
+ * - Перед открытием нового диалога предыдущий для того же Fragment закрывается
+ *   (WeakHashMap — не держит Fragment живым, не утечка).
+ * - При detach Fragment'а (истечение сессии → kiosk redirect) подтверждение
+ *   игнорируется через isAdded guard — предотвращает NPE на _binding.
+ *
  * @param product товар с несколькими характеристиками
+ * @param onDismiss вызывается при любом закрытии диалога (cancel или confirm)
  * @param onSelected вызывается когда пользователь нажал «Выбрать»
  */
 fun Fragment.showCharacteristicPicker(
     product: Product,
+    onDismiss: (() -> Unit)? = null,
     onSelected: (Product) -> Unit
 ) {
+    // BUGFIX: close any previously open picker for this Fragment (rapid rescans).
+    CharacteristicPickerHelper.activeDialogs[this]?.dismiss()
+
     // Центральный диалог вместо BottomSheet — не нужно тянуть снизу
     val dialogView = layoutInflater.inflate(R.layout.dialog_characteristic_picker, null)
 
@@ -47,11 +60,25 @@ fun Fragment.showCharacteristicPicker(
         .setView(dialogView)
         .create()
 
+    // Track dialog so it can be closed on next rescan
+    CharacteristicPickerHelper.activeDialogs[this] = dialog
+
+    dialog.setOnDismissListener {
+        CharacteristicPickerHelper.activeDialogs.remove(this)
+        onDismiss?.invoke()
+    }
+
     dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.picker_cancel)
         .setOnClickListener { dialog.dismiss() }
 
     dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.picker_confirm)
         .setOnClickListener {
+            // BUGFIX: Fragment may be detached (session expired → kiosk redirect) while this
+            // AlertDialog is still visible. Calling onSelected crashes with NPE on _binding.
+            if (!isAdded) {
+                dialog.dismiss()
+                return@setOnClickListener
+            }
             val selected = product.characteristics[selectedIndex]
             onSelected(
                 product.copy(
@@ -65,6 +92,11 @@ fun Fragment.showCharacteristicPicker(
         }
 
     dialog.show()
+}
+
+/** Singleton tracker — WeakHashMap does NOT prevent Fragment GC. */
+internal object CharacteristicPickerHelper {
+    val activeDialogs = WeakHashMap<Fragment, AlertDialog>()
 }
 
 private class CharacteristicAdapter(

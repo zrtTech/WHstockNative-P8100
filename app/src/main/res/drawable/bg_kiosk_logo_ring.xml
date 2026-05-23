@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Кольцо вокруг логотипа на экране киоска -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <stroke
-        android:width="1.5dp"
-        android:color="#3357E1FF" />
-    <solid android:color="#1A2563EB" />
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@android:color/transparent" />
+    <stroke android:width="2dp" android:color="@color/kiosk_scan_accent" />
 </shape>
+
+

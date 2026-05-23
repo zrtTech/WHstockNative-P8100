@@ -47,7 +47,15 @@ interface OutboxDao {
     @Query(
         """
         UPDATE outbox
-        SET attempts = 0, lastError = NULL
+        SET attempts = 0,
+            lastError = NULL,
+            lastErrorSource = '',
+            lastErrorSeverity = '',
+            lastErrorRetryable = 1,
+            lastErrorHttpCode = NULL,
+            lastErrorCode = '',
+            lastErrorDetails = '',
+            lastCorrelationId = ''
         WHERE docId = :docId
         """
     )

@@ -35,6 +35,7 @@ interface WarehouseApi {
     @POST("post-document")
     suspend fun postDocument(
         @Header("Idempotency-Key") idempotencyKey: String,
+        @Header("X-Correlation-Id") correlationId: String,
         @Body body: PostDocumentRequest
     ): Response<SimpleResult>
 
@@ -49,6 +50,7 @@ interface WarehouseApi {
     @POST("cancel-document")
     suspend fun cancelDocument(
         @Header("Idempotency-Key") idempotencyKey: String,
+        @Header("X-Correlation-Id") correlationId: String,
         @Body body: CancelDocumentRequest
     ): Response<SimpleResult>
 

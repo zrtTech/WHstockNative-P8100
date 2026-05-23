@@ -4,6 +4,8 @@
     <corners android:radius="12dp" />
     <stroke
         android:width="2dp"
-        android:color="#16A34A" />
+        android:color="@color/scan_active" />
     <solid android:color="@android:color/transparent" />
 </shape>
+
+

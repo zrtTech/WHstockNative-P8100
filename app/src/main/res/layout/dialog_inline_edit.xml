@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Inline-edit диалог: используется для быстрой правки одного значения
+    (артикул, наименование, размер и т.п.) поверх любой строки.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
     android:paddingTop="4dp"
     android:paddingBottom="4dp">
 
@@ -10,24 +16,32 @@
         android:id="@+id/inline_edit_note"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="12dp"
+        android:lineSpacingMultiplier="1.3"
         android:textColor="@color/text_secondary"
         android:textSize="13sp"
         android:visibility="gone" />
 
-    <EditText
+    <android.widget.AutoCompleteTextView
         android:id="@+id/inline_edit_input"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/bg_text_field"
         android:hint="Введите значение"
         android:imeOptions="actionDone"
-        android:singleLine="true" />
+        android:minHeight="56dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:singleLine="true"
+        android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_hint"
+        android:textSize="16sp" />
 
     <TextView
         android:id="@+id/inline_edit_hint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:textColor="@color/text_secondary"
         android:textSize="13sp"
         android:visibility="gone" />

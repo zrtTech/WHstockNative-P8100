@@ -1,58 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    Диалог создания нового документа.
-    Тип документа (chip) задаётся программно в DocumentListFragment.showCreateDocumentDialog().
--->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="8dp">
+    android:padding="8dp">
 
-    <!-- Chip раздела — цвет и иконка задаются программно -->
     <com.google.android.material.chip.Chip
         android:id="@+id/type_chip"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp"
-        android:textColor="@android:color/white"
+        android:layout_marginBottom="20dp"
+        android:textColor="@color/on_primary"
         android:textSize="12sp"
         android:textStyle="bold"
+        android:letterSpacing="0.0"
         app:chipCornerRadius="20dp"
         app:chipMinHeight="32dp"
         app:ensureMinTouchTargetSize="false" />
 
-    <!-- Метка поля -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:letterSpacing="0.08"
+        android:letterSpacing="0.0"
         android:text="НАЗВАНИЕ"
         android:textAllCaps="true"
         android:textColor="@color/text_secondary"
         android:textSize="11sp"
-        android:textStyle="bold" />
+        android:textStyle="bold"
+        android:fontFamily="sans-serif-medium" />
 
-    <!-- Поле ввода в стиле приложения -->
     <EditText
         android:id="@+id/doc_name_input"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:background="@drawable/bg_text_field"
         android:imeOptions="actionDone"
         android:inputType="textCapSentences|textAutoCorrect"
-        android:minHeight="52dp"
-        android:paddingStart="14dp"
+        android:minHeight="56dp"
+        android:paddingStart="16dp"
         android:paddingTop="14dp"
-        android:paddingEnd="14dp"
+        android:paddingEnd="16dp"
         android:paddingBottom="14dp"
         android:singleLine="true"
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_hint"
         android:textSize="16sp" />
-
 </LinearLayout>
+
+

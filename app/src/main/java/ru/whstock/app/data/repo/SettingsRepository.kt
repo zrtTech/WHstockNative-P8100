@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import ru.whstock.app.core.common.BrandRules
 import ru.whstock.app.core.common.JsonCodec
 import ru.whstock.app.core.common.PasswordHasher
 import ru.whstock.app.core.common.WarehouseNames
@@ -38,7 +39,9 @@ class SettingsRepository(private val context: Context) {
         val printNameDefault = stringPreferencesKey("print_name_default")
         val warehousesJson = stringPreferencesKey("warehouses_json")
         val knownCellsJson = stringPreferencesKey("known_cells_json")
+        val knownBrandsJson = stringPreferencesKey("known_brands_json")
         val allowNewCells = booleanPreferencesKey("allow_new_cells")
+        val allowNewBrands = booleanPreferencesKey("allow_new_brands")
         val showWidth = booleanPreferencesKey("show_width")
         val showDensity = booleanPreferencesKey("show_density")
         val showBrand = booleanPreferencesKey("show_brand")
@@ -46,6 +49,7 @@ class SettingsRepository(private val context: Context) {
         val showFullName = booleanPreferencesKey("show_full_name")
         val kioskDemo = booleanPreferencesKey("kiosk_demo")
         val devOffline = booleanPreferencesKey("dev_offline")
+        val accumulativeMode = booleanPreferencesKey("accumulative_mode")
         val printMethod = stringPreferencesKey("print_method")
         val printerClient = stringPreferencesKey("printer_client")
         val printerWarehouse = stringPreferencesKey("printer_warehouse")
@@ -76,6 +80,7 @@ class SettingsRepository(private val context: Context) {
         val oneCCurrency = stringPreferencesKey("onec_currency")
         val oneCAccountingCurrency = stringPreferencesKey("onec_accounting_currency")
         val rubPerAccountingUnit = doublePreferencesKey("rub_per_accounting_unit")
+        val rubPerAccountingUnitFromOneC = booleanPreferencesKey("rub_per_accounting_unit_from_onec")
         // onec_default_supplier удалён — Приёмка → Оприходование, поставщик не нужен
         val oneCDefaultWriteoffReason = stringPreferencesKey("onec_writeoff_reason")
         val oneCDefaultPriceType = stringPreferencesKey("onec_price_type")
@@ -89,6 +94,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun save(settings: AppSettings) {
         val warehouses = WarehouseNames.normalizeList(settings.warehouses)
         val knownCells = settings.knownCells.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().sorted()
+        val knownBrands = BrandRules.normalizeList(settings.knownBrands)
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.serverUrl] = settings.serverUrl
             prefs[Keys.serverUser] = settings.serverUser
@@ -103,7 +109,9 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.printNameDefault] = settings.printNameDefault
             prefs[Keys.warehousesJson] = JsonCodec.toJson(warehouses)
             prefs[Keys.knownCellsJson] = JsonCodec.toJson(knownCells)
-            prefs[Keys.allowNewCells] = settings.allowNewCells
+            prefs[Keys.knownBrandsJson] = JsonCodec.toJson(knownBrands)
+            prefs[Keys.allowNewCells] = false
+            prefs[Keys.allowNewBrands] = settings.allowNewBrands
             prefs[Keys.showWidth] = settings.showWidth
             prefs[Keys.showDensity] = settings.showDensity
             prefs[Keys.showBrand] = settings.showBrand
@@ -111,6 +119,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.showFullName] = settings.showFullName
             prefs[Keys.kioskDemo] = settings.kioskDemoMode
             prefs[Keys.devOffline] = settings.developerOfflineMode
+            prefs[Keys.accumulativeMode] = settings.accumulativeMode
             prefs[Keys.printMethod] = settings.printMethod.name
             prefs[Keys.printerClient] = settings.printerClient
             prefs[Keys.printerWarehouse] = settings.printerWarehouse
@@ -141,6 +150,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.oneCCurrency] = settings.oneCCurrency
             prefs[Keys.oneCAccountingCurrency] = settings.oneCAccountingCurrency
             prefs[Keys.rubPerAccountingUnit] = settings.rubPerAccountingUnit
+            prefs[Keys.rubPerAccountingUnitFromOneC] = settings.rubPerAccountingUnitFromOneC
             prefs[Keys.oneCDefaultWriteoffReason] = settings.oneCDefaultWriteoffReason
             prefs[Keys.oneCDefaultPriceType] = settings.oneCDefaultPriceType
         }
@@ -282,7 +292,10 @@ class SettingsRepository(private val context: Context) {
             .filter { it.isNotBlank() }
             .distinct()
             .sorted(),
-        allowNewCells = prefs[Keys.allowNewCells] ?: false,
+        knownBrands = JsonCodec.fromJson<List<String>>(prefs[Keys.knownBrandsJson]).orEmpty()
+            .let(BrandRules::normalizeList),
+        allowNewCells = false,
+        allowNewBrands = prefs[Keys.allowNewBrands] ?: false,
         showWidth = prefs[Keys.showWidth] ?: true,
         showDensity = prefs[Keys.showDensity] ?: true,
         showBrand = prefs[Keys.showBrand] ?: true,
@@ -290,6 +303,7 @@ class SettingsRepository(private val context: Context) {
         showFullName = prefs[Keys.showFullName] ?: false,
         kioskDemoMode = prefs[Keys.kioskDemo] ?: false,
         developerOfflineMode = prefs[Keys.devOffline] ?: false,
+        accumulativeMode = prefs[Keys.accumulativeMode] ?: false,
         printMethod = prefs[Keys.printMethod]?.let { raw ->
             runCatching { PrinterMethod.valueOf(raw) }.getOrNull()
         } ?: PrinterMethod.SERVER,
@@ -322,6 +336,7 @@ class SettingsRepository(private val context: Context) {
         oneCCurrency = prefs[Keys.oneCCurrency].takeUnless { it.isNullOrBlank() } ?: "RUB",
         oneCAccountingCurrency = prefs[Keys.oneCAccountingCurrency].takeUnless { it.isNullOrBlank() } ?: "UE",
         rubPerAccountingUnit = prefs[Keys.rubPerAccountingUnit] ?: 0.0,
+        rubPerAccountingUnitFromOneC = prefs[Keys.rubPerAccountingUnitFromOneC] ?: false,
         oneCDefaultWriteoffReason = prefs[Keys.oneCDefaultWriteoffReason].orEmpty(),
         oneCDefaultPriceType = prefs[Keys.oneCDefaultPriceType].orEmpty()
     )

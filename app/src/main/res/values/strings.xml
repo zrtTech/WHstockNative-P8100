@@ -51,9 +51,10 @@
 
     <!-- Статусы синхронизации -->
     <string name="sync_none">Не отправлено</string>
-    <string name="sync_pending">Ожидает отправки</string>
-    <string name="sync_sent">✓ Проведено в 1С</string>
-    <string name="sync_error">✗ Ошибка отправки</string>
+    <string name="sync_pending">Ожидает отправки с устройства</string>
+    <string name="sync_queued_on_server">Принято сервером, ждёт 1С</string>
+    <string name="sync_sent">Проведено в 1С</string>
+    <string name="sync_error">Ошибка отправки</string>
 
     <!-- Статусы документа -->
     <string name="doc_status_active">Открыт</string>
@@ -62,14 +63,14 @@
     <!-- Ошибки -->
     <string name="error_product_not_found">Товар не найден. Проверьте артикул или штрихкод.</string>
     <string name="error_no_server">Нет связи с сервером.</string>
-    <string name="error_print_failed">Не удалось отправить на принтер.</string>
+    <string name="error_print_failed">Не удалось передать задание печати.</string>
     <string name="error_select_warehouse">Выберите склад</string>
     <string name="error_enter_meters">Введите метраж</string>
 
     <!-- Успех -->
-    <string name="success_label_sent">Этикетка отправлена на печать</string>
-    <string name="success_hanger_sent">Ценник-вешалка отправлен на печать</string>
-    <string name="success_sent_to_1c">Документ отправлен в 1С</string>
+    <string name="success_label_sent">Задание этикетки передано серверу печати</string>
+    <string name="success_hanger_sent">Задание хангера передано серверу печати</string>
+    <string name="success_sent_to_1c">Документ проведён в 1С</string>
 
     <!-- Поля ввода — подсказки -->
     <string name="hint_article">Артикул или штрихкод</string>
@@ -92,7 +93,7 @@
 
     <!-- Печать -->
     <string name="btn_print_label">ПЕЧАТЬ ЭТИКЕТКИ</string>
-    <string name="btn_print_hanger">Ценник-вешалка (менеджер)</string>
+    <string name="btn_print_hanger">Печать хангер</string>
     <string name="btn_print_sending">Отправка на принтер…</string>
 
     <!-- Режим менеджера -->
