@@ -39,6 +39,7 @@ import ru.whstock.app.R
 import ru.whstock.app.ui.showCharacteristicPicker
 import ru.whstock.app.core.common.BrandRules
 import ru.whstock.app.core.common.CompositionValidator
+import ru.whstock.app.core.common.DemoReferenceResolver
 import ru.whstock.app.core.common.ImagePayloads
 import ru.whstock.app.core.common.TextNormalizers
 import ru.whstock.app.core.common.WarehouseNames
@@ -75,6 +76,8 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     private var autoCloseJob: Job? = null
     private var currentSettings: AppSettings = AppSettings()
     private var syncInFlight = false
+    private var accountingRateRefreshing = false
+    private var accountingRateError: String? = null
 
     // Фото раскрывается только по нажатию (не тормозит загрузку основной информации)
     private var photoExpanded = false
@@ -126,6 +129,8 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         binding.printHangerButton.setSafeOnClickListener { printHanger() }
         binding.syncButton.setSafeOnClickListener { syncProduct() }
         binding.queueButton.setSafeOnClickListener { openQueueSheet() }
+        binding.accountingRateEditButton.setSafeOnClickListener { showAccountingRateDialog() }
+        binding.accountingRateRefreshButton.setSafeOnClickListener { refreshAccountingRateFromOneC() }
         binding.managerSearchButton.setSafeOnClickListener { showManagerSearchDialog() }
         binding.editButton.setSafeOnClickListener { editProduct() }
         binding.addStockButton.setSafeOnClickListener { editStockRow(null) }
@@ -175,6 +180,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             appContainer.settingsRepository.settingsFlow.collect { settings ->
                 currentSettings = settings
                 applyFieldVisibility(settings)
+                renderAccountingRatePanel()
                 mainViewModel.currentProduct.value?.let(::renderProduct)
             }
         }
@@ -229,7 +235,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         binding.summaryValue?.text = String.format("≈ %,.0f ₽", totalValue).replace(',', ' ')
         binding.totalValue?.text = String.format("%,.2f ₽", totalValue).replace(',', ' ')
         binding.stockSummary.text = buildStockSummary(product.stockRows)
-        stockAdapter.submitList(product.stockRows.sortedByDescending { it.meters })
+        stockAdapter.submitList(product.stockRows.sortedWith(stockRowDisplayComparator()))
         renderPhotoGallery(product)
         renderManagerState()
     }
@@ -305,6 +311,8 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         val queueSize = mainViewModel.pendingQueue.value.size
         binding.queueButton.isVisible = managerVisible && currentSettings.accumulativeMode && queueSize > 0
         binding.queueButton.text = "Очередь ($queueSize)"
+        binding.accountingRatePanel.isVisible = managerVisible
+        renderAccountingRatePanel()
         binding.editButton.isVisible = managerVisible
         binding.addStockButton.isVisible = managerVisible
         binding.managerSearchButton.isVisible = managerVisible
@@ -376,6 +384,136 @@ class ProductCardFragment : Fragment(), ScanConsumer {
 
         // Перерисовываем блок цены — он зависит от режима менеджера
         product?.let { renderPriceBlock(it) }
+    }
+
+    private fun renderAccountingRatePanel() {
+        if (_binding == null) return
+        val rate = currentSettings.rubPerAccountingUnit
+        val currency = currentSettings.oneCAccountingCurrency.ifBlank { "UE" }
+        binding.accountingRateValue.text = if (rate > 0.0) {
+            "Курс ${formatRate(rate)} ₽/$currency"
+        } else {
+            "Курс не задан"
+        }
+        val sourceText = when {
+            accountingRateRefreshing -> "обновление из 1С..."
+            accountingRateError != null -> "ошибка обновления"
+            rate <= 0.0 -> "нажмите, чтобы задать"
+            currentSettings.rubPerAccountingUnitFromOneC -> "из 1С"
+            else -> "ручной"
+        }
+        val sourceColor = when {
+            accountingRateError != null -> R.color.danger
+            currentSettings.rubPerAccountingUnitFromOneC -> R.color.success
+            rate <= 0.0 -> R.color.warning
+            else -> R.color.text_tertiary
+        }
+        binding.accountingRateSource.text = sourceText
+        binding.accountingRateSource.setTextColor(ContextCompat.getColor(requireContext(), sourceColor))
+        binding.accountingRateProgress.isVisible = accountingRateRefreshing
+        binding.accountingRateEditButton.isEnabled = !accountingRateRefreshing
+        binding.accountingRateRefreshButton.isVisible = !accountingRateRefreshing
+        binding.accountingRateRefreshButton.isEnabled = !accountingRateRefreshing
+        binding.accountingRatePanel.alpha = if (accountingRateRefreshing) 0.82f else 1f
+    }
+
+    private fun refreshAccountingRateFromOneC() {
+        if (!isManagerMode() || accountingRateRefreshing) return
+        accountingRateRefreshing = true
+        accountingRateError = null
+        renderAccountingRatePanel()
+        lifecycleScope.launch {
+            val result = appContainer.referenceRepository.syncOneCReferences()
+            result.onSuccess { refs ->
+                val rate = refs.rubPerAccountingUnitValue()
+                val currency = refs.accountingCurrency.trim()
+                if (rate <= 0.0) {
+                    accountingRateError = "1С не вернула курс"
+                    Toast.makeText(requireContext(), accountingRateError, Toast.LENGTH_LONG).show()
+                } else {
+                    appContainer.settingsRepository.update { current ->
+                        current.copy(
+                            oneCAccountingCurrency = currency.ifBlank { current.oneCAccountingCurrency },
+                            rubPerAccountingUnit = rate,
+                            rubPerAccountingUnitFromOneC = true
+                        )
+                    }
+                    currentSettings = appContainer.settingsRepository.getSettings()
+                    mainViewModel.currentProduct.value?.let(::renderProduct)
+                    Toast.makeText(
+                        requireContext(),
+                        "Курс из 1С обновлён: ${formatRate(rate)} ₽/${currentSettings.oneCAccountingCurrency.ifBlank { "UE" }}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }.onFailure { error ->
+                accountingRateError = error.message ?: "Не удалось обновить курс"
+                Toast.makeText(requireContext(), "Курс не обновлён: $accountingRateError", Toast.LENGTH_LONG).show()
+            }
+            accountingRateRefreshing = false
+            renderAccountingRatePanel()
+        }
+    }
+
+    private fun showAccountingRateDialog() {
+        if (!isManagerMode()) return
+        val currency = currentSettings.oneCAccountingCurrency.ifBlank { "UE" }
+        val input = EditText(requireContext()).apply {
+            hint = "Рублей за 1 $currency"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog_text_field)
+            minHeight = 56.dp()
+            setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
+            setHintTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint))
+            textSize = 16f
+            setSingleLine(true)
+            setSelectAllOnFocus(true)
+            setText(if (currentSettings.rubPerAccountingUnit > 0.0) formatRate(currentSettings.rubPerAccountingUnit) else "")
+        }
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Курс $currency")
+            .setMessage("Используется для пересчёта цены в $currency и ₽ в режиме менеджера.")
+            .setView(input)
+            .setPositiveButton("Сохранить", null)
+            .setNegativeButton("Отмена", null)
+            .create()
+
+        dialog.setOnShowListener {
+            val save = save@{
+                val rate = input.text.toString().replace(',', '.').toDoubleOrNull()
+                if (rate == null || rate <= 0.0) {
+                    input.error = "Введите курс больше 0"
+                    return@save
+                }
+                lifecycleScope.launch {
+                    appContainer.settingsRepository.update {
+                        it.copy(
+                            rubPerAccountingUnit = rate,
+                            rubPerAccountingUnitFromOneC = false
+                        )
+                    }
+                    accountingRateError = null
+                    mainViewModel.currentProduct.value?.let(::renderProduct)
+                    Toast.makeText(requireContext(), "Курс сохранён: ${formatRate(rate)} ₽/$currency", Toast.LENGTH_SHORT).show()
+                }
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { save() }
+            input.setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    save()
+                    true
+                } else {
+                    false
+                }
+            }
+            input.requestFocus()
+            input.selectAll()
+        }
+        dialog.show()
     }
 
     /**
@@ -498,22 +636,39 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                 }
             })
 
-            MaterialAlertDialogBuilder(requireContext())
+            val dialog = MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Установить цену")
                 .setView(priceDialogBinding.root)
-                .setPositiveButton("Сохранить") { _, _ ->
+                .setPositiveButton("Сохранить", null)
+                .setNegativeButton("Отмена", null)
+                .create()
+
+            dialog.setOnShowListener {
+                val save = save@{
                     val newUe = priceDialogBinding.priceUeInput.text.toString().replace(',', '.').toDoubleOrNull()
                     if (newUe == null || newUe <= 0) {
-                        Toast.makeText(requireContext(), "Введите корректную цену", Toast.LENGTH_SHORT).show()
-                        return@setPositiveButton
+                        priceDialogBinding.priceUeInput.error = "Введите корректную цену"
+                        return@save
                     }
                     val newRub = newUe * rate
                     val updated = product.copy(priceUe = newUe, priceRub = newRub)
                     mainViewModel.setCurrentProduct(updated)
                     renderProduct(updated)
+                    dialog.dismiss()
                 }
-                .setNegativeButton("Отмена", null)
-                .show()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { save() }
+                priceDialogBinding.priceRubInput.setOnEditorActionListener { _, actionId, _ ->
+                    if (actionId == EditorInfo.IME_ACTION_DONE) {
+                        save()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                priceDialogBinding.priceUeInput.requestFocus()
+                priceDialogBinding.priceUeInput.selectAll()
+            }
+            dialog.show()
             return
         }
 
@@ -537,7 +692,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             } else {
                 "Выберите бренд из справочника 1С. Новые бренды запрещены в настройках."
             }
-            BrandFieldHelper.configure(input, currentSettings.knownBrands)
+            BrandFieldHelper.configure(input, effectiveKnownBrands(product))
         }
 
         if (field == ProductField.COMPOSITION) {
@@ -564,12 +719,22 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(field.dialogTitle)
             .setView(dialogBinding.root)
+            .setNeutralButton("Очистить", null)
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Сохранить", null)
             .create()
 
         dialog.setOnShowListener {
             val positiveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val clearButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            clearButton.setOnClickListener {
+                input.text?.clear()
+                input.requestFocus()
+            }
+            input.post {
+                input.requestFocus()
+                input.selectAll()
+            }
             input.setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_DONE) {
                     positiveButton.performClick()
@@ -584,7 +749,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                     ProductField.COMPOSITION -> CompositionValidator.normalize(raw)
                     ProductField.ARTICUL -> raw.uppercase()
                     ProductField.BRAND -> {
-                        when (val result = BrandRules.validate(raw, currentSettings.knownBrands, currentSettings.allowNewBrands)) {
+                        when (val result = BrandRules.validate(raw, effectiveKnownBrands(product), currentSettings.allowNewBrands)) {
                             is BrandRules.Result.Valid -> result.value
                             is BrandRules.Result.Invalid -> {
                                 input.error = result.message
@@ -848,14 +1013,19 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         val input = EditText(requireContext()).apply {
             hint = "Артикул или штрихкод"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog_text_field)
+            minHeight = 56.dp()
+            setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
+            setHintTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint))
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            textSize = 20f
+            textSize = 18f
             setSelectAllOnFocus(true)
         }
         val container = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 0)
+            setPadding(20.dp(), 4.dp(), 20.dp(), 8.dp())
             addView(input)
         }
         val dialog = MaterialAlertDialogBuilder(requireContext())
@@ -1077,7 +1247,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         val product = mainViewModel.currentProduct.value ?: return
         val container = GridLayout(requireContext()).apply {
             columnCount = 2
-            setPadding(24.dp(), 0, 24.dp(), 0)
+            setPadding(20.dp(), 4.dp(), 12.dp(), 8.dp())
         }
         val rate = currentSettings.rubPerAccountingUnit
         val art = createField("Артикул", product.articul, container)
@@ -1105,7 +1275,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             label = "Бренд",
             value = product.brand,
             root = container,
-            choices = currentSettings.knownBrands
+            choices = effectiveKnownBrands(product)
         )
         val density = createField("Плотность", product.density, container)
 
@@ -1128,7 +1298,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                 }
                 val validatedBrand = when (val result = BrandRules.validate(
                     brand.text.toString(),
-                    currentSettings.knownBrands,
+                    effectiveKnownBrands(product),
                     currentSettings.allowNewBrands
                 )) {
                     is BrandRules.Result.Valid -> result.value
@@ -1246,10 +1416,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         }
 
         // ── Автокомплит ячеек: знаем стеллажи AA1..AA6, AB1..AB6 → подсказка по префиксу ──
-        val knownCells = currentSettings.knownCells
-            .map { TextNormalizers.normalizeCell(it) }
-            .filter { it.isNotBlank() }
-            .distinct()
+        val knownCells = effectiveKnownCells(product)
         val cellAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, knownCells)
         dialogBinding.cellInput.setAdapter(cellAdapter)
         dialogBinding.cellInput.threshold = 1
@@ -1290,7 +1457,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                     return@setOnClickListener
                 }
                 if (!isKnownCell(cell)) {
-                    dialogBinding.cellInput.error = "Выберите ячейку из справочника 1С"
+                    dialogBinding.cellInput.error = cellValidationMessage()
                     return@setOnClickListener
                 }
 
@@ -1467,10 +1634,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             ?.let { dialogBinding.targetWarehouseInput.setText(it, false) }
 
         // Автокомплит ячеек по известным позициям из настроек (АА1..АА6 и т.п.)
-        val knownCells = currentSettings.knownCells
-            .map { TextNormalizers.normalizeCell(it) }
-            .filter { it.isNotBlank() }
-            .distinct()
+        val knownCells = effectiveKnownCells(currentProduct)
         val cellAdapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, knownCells)
         dialogBinding.targetCellInput.setAdapter(cellAdapter)
         dialogBinding.targetCellInput.threshold = 1
@@ -1514,7 +1678,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                     return@setOnClickListener
                 }
                 if (!isKnownCell(targetCell)) {
-                    dialogBinding.targetCellInput.error = "Выберите ячейку из справочника 1С"
+                    dialogBinding.targetCellInput.error = cellValidationMessage()
                     return@setOnClickListener
                 }
                 if (targetWh.equals(fromRow.warehouse, ignoreCase = true) &&
@@ -1538,6 +1702,13 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             configured
         }
     }
+
+    private fun stockRowDisplayComparator(): Comparator<StockRow> =
+        compareBy<StockRow>(
+            { WarehouseNames.fixedOrderIndex(it.warehouse) },
+            { WarehouseNames.normalizeName(it.warehouse).lowercase(Locale.getDefault()) },
+            { it.cell.trim().lowercase(Locale.getDefault()) }
+        )
 
     private fun formatMetersForInput(value: Double): String {
         return if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
@@ -1625,9 +1796,9 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             hint = label
             setText(value)
             this.inputType = inputType
-            background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_text_field)
-            minHeight = 44.dp()
-            setPadding(12.dp(), 6.dp(), 12.dp(), 6.dp())
+            background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog_text_field)
+            minHeight = 52.dp()
+            setPadding(14.dp(), 10.dp(), 14.dp(), 10.dp())
             setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
             setHintTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint))
             textSize = 15f
@@ -1649,12 +1820,18 @@ class ProductCardFragment : Fragment(), ScanConsumer {
 
     private fun isKnownCell(cell: String): Boolean {
         if (cell.isBlank()) return true
-        val knownCells = currentSettings.knownCells
-            .map { TextNormalizers.normalizeCell(it) }
-            .filter { it.isNotBlank() }
-        if (knownCells.isEmpty()) return false
+        val knownCells = effectiveKnownCells(mainViewModel.currentProduct.value)
         return knownCells.any { it.equals(cell, ignoreCase = true) }
     }
+
+    private fun effectiveKnownCells(product: Product?): List<String> =
+        DemoReferenceResolver.effectiveKnownCells(currentSettings, product)
+
+    private fun effectiveKnownBrands(product: Product?): List<String> =
+        DemoReferenceResolver.effectiveKnownBrands(currentSettings, product)
+
+    private fun cellValidationMessage(): String =
+        "Ячейка не найдена в справочнике. Обновите справочники или включите демо-ячейки."
 
     private fun Int.dp(): Int = (this * resources.displayMetrics.density).toInt()
 

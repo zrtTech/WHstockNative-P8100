@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">WHstock Native</string>
+    <string name="app_name">ZARTEX</string>
 
     <!-- Киоск -->
     <string name="kiosk_title">Складской терминал</string>
@@ -43,7 +43,6 @@
     <string name="empty_documents">Документов нет.\nНажмите «Создать документ» чтобы начать.</string>
     <string name="empty_documents_by_type">Нет документов типа «%1$s».\nНажмите «Создать документ», чтобы начать.</string>
     <string name="empty_items">Отсканируйте или введите артикул товара выше.</string>
-    <string name="documents_section_chip">Раздел</string>
     <string name="documents_section_summary">Активных: %1$d • Завершённых: %2$d</string>
     <string name="backup_integrity_warning_title">Проверка резервной копии</string>
     <string name="backup_integrity_warning_message">В копии есть документы (%1$d), но строк документов слишком мало (%2$d). Продолжить импорт?</string>

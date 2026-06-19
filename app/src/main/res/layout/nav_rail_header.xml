@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Шапка боковой панели: бренд-блок (логотип + WHstock / склад) и подпись секции «ДОКУМЕНТЫ».
+    Шапка боковой панели: бренд-блок (логотип + ZARTEX / склад) и подпись секции «ДОКУМЕНТЫ».
     Подпись внутри шапки rail, поэтому отделяет бренд от пунктов без правок логики выбора.
     Скрытые nav_rail_section_* сохранены для совместимости с updateRailHeader().
 -->
@@ -24,7 +24,7 @@
             android:layout_width="26dp"
             android:layout_height="26dp"
             android:layout_gravity="center"
-            android:contentDescription="Логотип WHstock"
+            android:contentDescription="Логотип ZARTEX"
             android:src="@drawable/ic_kiosk_logo"
             app:tint="@color/on_primary" />
     </FrameLayout>
@@ -37,7 +37,7 @@
         android:fontFamily="sans-serif-medium"
         android:gravity="center"
         android:letterSpacing="0.0"
-        android:text="WHstock"
+        android:text="ZARTEX"
         android:textColor="@color/text_primary"
         android:textSize="14sp"
         android:textStyle="bold" />

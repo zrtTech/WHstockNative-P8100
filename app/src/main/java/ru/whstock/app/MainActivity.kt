@@ -10,7 +10,10 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
@@ -235,6 +238,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     private fun customNavItems(): List<CustomNavItem> = listOfNotNull(
         customNavItem(
             itemId = R.id.nav_receive,
+            rootId = R.id.custom_nav_receive,
             type = DocumentType.RECEIVE,
             iconId = R.id.nav_receive_icon,
             labelId = R.id.nav_receive_label,
@@ -242,6 +246,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         ),
         customNavItem(
             itemId = R.id.nav_move,
+            rootId = R.id.custom_nav_move,
             type = DocumentType.MOVE,
             iconId = R.id.nav_move_icon,
             labelId = R.id.nav_move_label,
@@ -249,6 +254,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         ),
         customNavItem(
             itemId = R.id.nav_writeoff,
+            rootId = R.id.custom_nav_writeoff,
             type = DocumentType.WRITEOFF,
             iconId = R.id.nav_writeoff_icon,
             labelId = R.id.nav_writeoff_label,
@@ -256,6 +262,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         ),
         customNavItem(
             itemId = R.id.nav_stockin,
+            rootId = R.id.custom_nav_stockin,
             type = DocumentType.STOCKIN,
             iconId = R.id.nav_stockin_icon,
             labelId = R.id.nav_stockin_label,
@@ -263,6 +270,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         ),
         customNavItem(
             itemId = R.id.nav_price,
+            rootId = R.id.custom_nav_price,
             type = DocumentType.PRICE,
             iconId = R.id.nav_price_icon,
             labelId = R.id.nav_price_label,
@@ -272,12 +280,13 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
 
     private fun customNavItem(
         itemId: Int,
+        rootId: Int,
         type: DocumentType,
         iconId: Int,
         labelId: Int,
         badgeId: Int
     ): CustomNavItem? {
-        val root = findViewById<View>(itemId) ?: return null
+        val root = findViewById<View>(rootId) ?: return null
         return CustomNavItem(
             itemId = itemId,
             type = type,
@@ -289,10 +298,10 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     }
 
     private fun setupRailFooterButtons() {
-        binding.navRailSettingsButton?.setOnClickListener {
-            if (viewModel.managerLoggedIn.value) openSettings()
+        findViewById<View?>(R.id.nav_rail_settings_button)?.setOnClickListener {
+            openSettings()
         }
-        binding.navRailLogoutButton?.setOnClickListener {
+        findViewById<View?>(R.id.nav_rail_logout_button)?.setOnClickListener {
             confirmExitWithQueue {
                 viewModel.logout()
                 openKiosk("explicit_logout")
@@ -351,6 +360,39 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         bottomNav?.isVisible = visible
         // На Rail-макете прячем всю левую колонку (Rail + кнопки футера)
         binding.navRailColumn?.isVisible = visible
+        updatePhoneContainerBottomInset()
+    }
+
+    private fun setAppBarVisible(visible: Boolean) {
+        binding.appBarLayout?.isVisible = visible
+        updatePhoneContainerAppBarBehavior(visible)
+        updatePhoneContainerBottomInset()
+    }
+
+    private fun updatePhoneContainerAppBarBehavior(appBarVisible: Boolean) {
+        val params = binding.fragmentContainer.layoutParams
+            as? androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams
+            ?: return
+        val shouldUseAppBarBehavior = appBarVisible && binding.appBarLayout != null
+        params.behavior = if (shouldUseAppBarBehavior) {
+            com.google.android.material.appbar.AppBarLayout.ScrollingViewBehavior()
+        } else {
+            null
+        }
+        binding.fragmentContainer.layoutParams = params
+    }
+
+    private fun updatePhoneContainerBottomInset() {
+        val params = binding.fragmentContainer.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val bottomInset = if (bottomNav?.isVisible == true) {
+            bottomNav?.height?.takeIf { it > 0 } ?: dp(80)
+        } else {
+            0
+        }
+        if (params.bottomMargin != bottomInset) {
+            params.bottomMargin = bottomInset
+            binding.fragmentContainer.layoutParams = params
+        }
     }
 
     private fun setNavSelectedItem(itemId: Int) {
@@ -463,7 +505,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
 
     /**
      * Окрашивает тулбар на телефоне и активный индикатор rail на планшете.
-     * Сама боковая навигация остаётся нейтральной, чтобы WHstock не выглядел как пункт меню.
+     * Сама боковая навигация остаётся нейтральной, чтобы бренд не выглядел как пункт меню.
      */
     @Suppress("DEPRECATION")
     private fun setToolbarAccent(solidColorRes: Int, containerColorRes: Int? = null) {
@@ -602,6 +644,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             replace(R.id.fragment_container, KioskFragment())
         }
         setNavVisible(false)
+        setAppBarVisible(false)
         setTitle(getString(R.string.kiosk_title))
         supportActionBar?.subtitle = null
         setToolbarAccent(R.color.primary, android.R.color.white)
@@ -616,6 +659,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             addToBackStack(ProductCardFragment::class.java.simpleName)
         }
         setNavVisible(false)
+        setAppBarVisible(true)
         setTitle("Карточка товара")
         supportActionBar?.subtitle = null
         val t = viewModel.selectedType.value
@@ -643,6 +687,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             replace(R.id.fragment_container, DocumentListFragment.newInstance(type.name))
         }
         setNavVisible(true)
+        setAppBarVisible(true)
         setTitle(type.title)
         supportActionBar?.subtitle = null
         setToolbarAccent(railSectionColor(type), sectionContainerRes(type))
@@ -670,6 +715,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             addToBackStack(DocumentEditorFragment::class.java.simpleName)
         }
         setNavVisible(false)
+        setAppBarVisible(true)
         // Тулбар: subtitle = раздел, title = имя документа — менеджер всегда видит контекст
         val accentType = documentType ?: viewModel.selectedType.value
         setTitle(buildDocumentTitle(documentName, documentType))
@@ -711,6 +757,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             addToBackStack(SettingsFragment::class.java.simpleName)
         }
         setNavVisible(false)
+        setAppBarVisible(true)
         setTitle(getString(R.string.settings))
         supportActionBar?.subtitle = null
         setToolbarAccent(R.color.primary, android.R.color.white)
@@ -724,6 +771,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             addToBackStack("AttentionFragment")
         }
         setNavVisible(false)
+        setAppBarVisible(true)
         setTitle("Требуют внимания")
         supportActionBar?.subtitle = null
         setToolbarAccent(R.color.danger, R.color.danger_container)
@@ -735,6 +783,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         when (supportFragmentManager.findFragmentById(R.id.fragment_container)) {
             is KioskFragment -> {
                 setNavVisible(false)
+                setAppBarVisible(false)
                 setTitle(getString(R.string.kiosk_title))
                 supportActionBar?.subtitle = null
                 setToolbarAccent(R.color.primary, android.R.color.white)
@@ -744,6 +793,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             is DocumentListFragment -> {
                 val t = viewModel.selectedType.value
                 setNavVisible(true) // nav rail всегда виден на экране документов (только менеджеры сюда попадают)
+                setAppBarVisible(true)
                 setTitle(t.title)
                 supportActionBar?.subtitle = null
                 setToolbarAccent(railSectionColor(t), sectionContainerRes(t))
@@ -752,6 +802,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             }
             is DocumentEditorFragment -> {
                 setNavVisible(false)
+                setAppBarVisible(true)
                 val editorFragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
                         as? ru.whstock.app.ui.documents.DocumentEditorFragment
                 val doc = editorFragment?.currentDocument()
@@ -766,6 +817,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             }
             is SettingsFragment -> {
                 setNavVisible(false)
+                setAppBarVisible(true)
                 setTitle(getString(R.string.settings))
                 supportActionBar?.subtitle = null
                 setToolbarAccent(R.color.primary, android.R.color.white)
@@ -774,6 +826,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             }
             is ProductCardFragment -> {
                 setNavVisible(false)
+                setAppBarVisible(true)
                 setTitle("Карточка товара")
                 supportActionBar?.subtitle = null
                 val t = viewModel.selectedType.value
@@ -783,6 +836,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             }
             is ru.whstock.app.ui.sync.AttentionFragment -> {
                 setNavVisible(false)
+                setAppBarVisible(true)
                 setTitle("Требуют внимания")
                 supportActionBar?.subtitle = null
                 setToolbarAccent(R.color.danger, R.color.danger_container)
@@ -901,8 +955,19 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             else false
         }
 
-        // Фокус на поле пароля и открытие клавиатуры
+        prepareLoginInput(dialog, passwordInput)
+    }
+
+    private fun prepareLoginInput(dialog: androidx.appcompat.app.AlertDialog, passwordInput: EditText) {
+        dialog.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        )
         passwordInput.requestFocus()
+        passwordInput.post {
+            (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.hideSoftInputFromWindow(passwordInput.windowToken, 0)
+        }
     }
 
     fun showEmployeeLoginDialog() {
@@ -959,6 +1024,6 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
                 false
             }
         }
-        passwordInput.requestFocus()
+        prepareLoginInput(dialog, passwordInput)
     }
 }

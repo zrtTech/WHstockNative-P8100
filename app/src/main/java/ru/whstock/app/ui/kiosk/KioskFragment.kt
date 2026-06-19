@@ -17,7 +17,10 @@ import ru.whstock.app.ui.adapter.A4Slot
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
@@ -73,6 +76,7 @@ class KioskFragment : Fragment(), ScanConsumer {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        applySystemBarInsets(view)
         // Если в текущем layout есть встроенное поле поиска (планшет-ландшафт),
         // кнопка ищет напрямую из него, без диалога.
         val inlineInput = binding.manualSearchInput
@@ -127,6 +131,22 @@ class KioskFragment : Fragment(), ScanConsumer {
         }
 
         registerWindowFocusForClipboardPaste()
+    }
+
+    private fun applySystemBarInsets(view: View) {
+        val initialBottom = view.paddingBottom
+        val initialStart = view.paddingStart
+        val initialEnd = view.paddingEnd
+        ViewCompat.setOnApplyWindowInsetsListener(view) { target, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            target.updatePadding(
+                left = initialStart + bars.left,
+                right = initialEnd + bars.right,
+                bottom = initialBottom + bars.bottom
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(view)
     }
 
     override fun onResume() {
@@ -227,11 +247,25 @@ class KioskFragment : Fragment(), ScanConsumer {
         val input = EditText(requireContext()).apply {
             hint = "Артикул или штрихкод"
             inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_dialog_text_field)
+            minHeight = 56.dp()
+            setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
+            setHintTextColor(ContextCompat.getColor(requireContext(), R.color.text_hint))
+            textSize = 16f
+            isSingleLine = true
+            setSelectAllOnFocus(true)
         }
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Поиск товара")
             .setView(input)
-            .setPositiveButton("Найти") { _, _ ->
+            .setPositiveButton("Найти", null)
+            .setNegativeButton("Отмена", null)
+            .setNeutralButton(R.string.kiosk_paste_from_clipboard, null)
+            .create()
+        dialog.setOnShowListener {
+            val submit = {
                 val value = input.text.toString().trim()
                 if (value.isNotBlank()) {
                     lastSearchFromBarcode = false
@@ -240,10 +274,13 @@ class KioskFragment : Fragment(), ScanConsumer {
                     } else {
                         viewModel.search(value, explicitType = if (value.contains("-")) null else "articul")
                     }
+                    dialog.dismiss()
+                } else {
+                    input.error = "Введите артикул или штрихкод"
                 }
             }
-            .setNegativeButton("Отмена", null)
-            .setNeutralButton(R.string.kiosk_paste_from_clipboard) { _, _ ->
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val text = ClipboardScanHelper.readPlainText(requireContext())?.trim().orEmpty()
                 if (text.isBlank()) {
                     Toast.makeText(requireContext(), R.string.kiosk_clipboard_empty, Toast.LENGTH_SHORT).show()
@@ -252,8 +289,14 @@ class KioskFragment : Fragment(), ScanConsumer {
                     input.selectAll()
                 }
             }
-            .create()
-        dialog.setOnShowListener {
+            input.setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                    submit()
+                    true
+                } else {
+                    false
+                }
+            }
             input.requestFocus()
             dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         }
@@ -291,6 +334,7 @@ class KioskFragment : Fragment(), ScanConsumer {
 
     private fun setupInlinePanelIfPresent(view: View) {
         val panelList = view.findViewById<RecyclerView>(R.id.a4_panel_list) ?: return
+        val emptyState = view.findViewById<View>(R.id.a4_panel_empty_state)
         val adapter = A4PanelAdapter { article ->
             val index = mainViewModel.a4Buffer.value.indexOf(article)
             if (index >= 0) mainViewModel.removeA4Item(index)
@@ -302,6 +346,7 @@ class KioskFragment : Fragment(), ScanConsumer {
         viewLifecycleOwner.lifecycleScope.launch {
             mainViewModel.a4Buffer.collectLatest { buffer ->
                 adapter.submitList(buffer.toList())
+                emptyState?.isVisible = buffer.isEmpty()
             }
         }
     }
@@ -322,17 +367,18 @@ class KioskFragment : Fragment(), ScanConsumer {
     private fun applyA4ModeColors(collectMode: Boolean) {
         if (_binding == null) return
         val hasSidePanel = binding.root.findViewById<RecyclerView>(R.id.a4_panel_list) != null
+        val hasLightA4Panel = binding.root.findViewById<View>(R.id.kiosk_a4_panel) != null
         val activeFill = ContextCompat.getColor(requireContext(), R.color.kiosk_collect_fill)
         val activeStroke = ContextCompat.getColor(requireContext(), R.color.kiosk_collect_stroke)
         val activeText = ContextCompat.getColor(requireContext(), R.color.on_primary)
         val activeTextOnLight = ContextCompat.getColor(requireContext(), R.color.kiosk_collect_text)
         val inactiveStroke = ContextCompat.getColor(
             requireContext(),
-            if (hasSidePanel) R.color.outline else R.color.kiosk_outline_on_dark
+            if (hasSidePanel || hasLightA4Panel) R.color.outline else R.color.kiosk_outline_on_dark
         )
         val inactiveText = ContextCompat.getColor(
             requireContext(),
-            if (hasSidePanel) R.color.primary else R.color.kiosk_text_subtle
+            if (hasSidePanel || hasLightA4Panel) R.color.primary else R.color.kiosk_text_subtle
         )
 
         binding.a4ToggleButton.backgroundTintList = ColorStateList.valueOf(

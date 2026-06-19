@@ -12,7 +12,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/primary"
+        android:background="@drawable/bg_dialog_header"
         android:gravity="center"
         android:orientation="vertical"
         android:paddingTop="32dp"
@@ -76,6 +76,7 @@
             app:boxCornerRadiusBottomStart="14dp"
             app:boxCornerRadiusBottomEnd="14dp"
             app:boxStrokeColor="@color/primary"
+            app:boxBackgroundColor="@color/surface_card"
             app:hintTextColor="@color/primary">
 
             <com.google.android.material.textfield.TextInputEditText

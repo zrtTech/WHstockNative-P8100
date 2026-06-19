@@ -3,7 +3,24 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:paddingStart="20dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_dialog_note"
+        android:lineSpacingMultiplier="1.2"
+        android:paddingStart="14dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="12dp"
+        android:text="Введите цену в у.е. или рублях — второе поле пересчитается автоматически."
+        android:textColor="@color/on_primary_container"
+        android:textSize="13sp" />
 
     <TextView
         android:layout_width="match_parent"
@@ -18,15 +35,12 @@
 
     <EditText
         android:id="@+id/price_ue_input"
+        style="@style/Widget.WHstock.DialogEditText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="@drawable/bg_text_field"
         android:imeOptions="actionNext"
         android:inputType="numberDecimal"
-        android:minHeight="60dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
         android:selectAllOnFocus="true"
         android:singleLine="true"
         android:textColor="@color/secondary"
@@ -56,15 +70,12 @@
 
     <EditText
         android:id="@+id/price_rub_input"
+        style="@style/Widget.WHstock.DialogEditText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="@drawable/bg_text_field"
         android:imeOptions="actionDone"
         android:inputType="numberDecimal"
-        android:minHeight="56dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
         android:selectAllOnFocus="true"
         android:singleLine="true"
         android:textColor="@color/text_primary"

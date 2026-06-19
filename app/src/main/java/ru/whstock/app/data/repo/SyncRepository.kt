@@ -9,6 +9,7 @@ import ru.whstock.app.data.api.DocumentItemPayload
 import ru.whstock.app.data.api.DocumentPayload
 import ru.whstock.app.data.api.PostDocumentRequest
 import ru.whstock.app.data.api.ReceiveCutPayload
+import ru.whstock.app.data.db.OutboxEntity
 import ru.whstock.app.domain.model.AppSettings
 import ru.whstock.app.domain.model.DocumentItem
 import ru.whstock.app.domain.model.DocumentStatus
@@ -17,6 +18,7 @@ import ru.whstock.app.domain.model.ReceiveCut
 import ru.whstock.app.domain.model.SyncState
 import ru.whstock.app.domain.model.WarehouseDocument
 import ru.whstock.app.domain.usecase.DocumentSyncValidator
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 /**
@@ -42,22 +44,29 @@ class SyncRepository(
         val api = apiFactory.create(settings) ?: error("URL сервера не настроен")
         val pending = documentRepository.getPendingOutbox()
             .filter { it.attempts < MAX_SYNC_ATTEMPTS }
+        var missingDocuments = 0
+        val batches = buildSyncBatches(
+            pending.mapNotNull { outbox ->
+                val document = documentRepository.getDocument(outbox.docId)
+                if (document == null) {
+                    missingDocuments++
+                    null
+                } else {
+                    OutboxDocument(outbox, document)
+                }
+            },
+            settings
+        )
 
         // Parallel dispatch with bounded concurrency (chunks of SYNC_CONCURRENCY).
         // Each async block returns a row result so one bad document does not mask others.
         // Counting is done AFTER all coroutines complete — avoids sent++/errors++ race condition.
         val results = coroutineScope {
-            pending.chunked(SYNC_CONCURRENCY).flatMap { chunk ->
-                chunk.map { outbox ->
+            batches.chunked(SYNC_CONCURRENCY).flatMap { chunk ->
+                chunk.map { batch ->
                     async {
-                        val document = documentRepository.getDocument(outbox.docId)
-                            ?: return@async SyncRowResult.ERROR
-                        // Backward-compat: строки outbox из старых версий БД (до MIGRATION_10_11)
-                        // имеют пустой idempotencyKey. Формируем стабильный fallback — `doc:<id>:<addedAt>`,
-                        // чтобы middleware мог дедуплицировать даже для legacy-очереди.
-                        val idempotencyKey = outbox.idempotencyKey
-                            .takeIf { it.isNotBlank() }
-                            ?: "doc:${outbox.docId}:${outbox.addedAt}"
+                        val document = batch.document
+                        val idempotencyKey = batch.idempotencyKey
                         val correlationId = UUID.randomUUID().toString()
                         val body = PostDocumentRequest(
                             type = document.type.serverType,
@@ -71,14 +80,22 @@ class SyncRepository(
                             correlationId = correlationId
                         )
                         if (validationError != null) {
-                            documentRepository.updateSyncState(
-                                document.id,
-                                SyncState.ERROR,
-                                validationError.summary(),
-                                errorInfo = validationError,
-                                payloadJson = payloadJson
-                            )
-                            logRepository.log("sync document ${document.id}: ${validationError.summary()}")
+                            batch.rows.forEach { row ->
+                                val errorInfo = validationError.copy(
+                                    docId = row.document.id,
+                                    docType = row.document.type.name,
+                                    idempotencyKey = row.outbox.idempotencyKey.ifBlank { idempotencyKey },
+                                    correlationId = correlationId
+                                )
+                                documentRepository.updateSyncState(
+                                    row.document.id,
+                                    SyncState.ERROR,
+                                    errorInfo.summary(),
+                                    errorInfo = errorInfo,
+                                    payloadJson = payloadJson
+                                )
+                            }
+                            logRepository.log("sync document group ${document.id}: ${validationError.summary()}")
                             return@async SyncRowResult.ERROR
                         }
 
@@ -102,42 +119,52 @@ class SyncRepository(
                                     idempotencyKey = idempotencyKey,
                                     correlationId = correlationId
                                 )
-                                documentRepository.updateSyncState(
-                                    document.id,
-                                    SyncState.ERROR,
-                                    errorInfo.summary(),
-                                    errorInfo = errorInfo,
-                                    payloadJson = payloadJson
-                                )
+                                batch.rows.forEach { row ->
+                                    documentRepository.updateSyncState(
+                                        row.document.id,
+                                        SyncState.ERROR,
+                                        errorInfo.summary(),
+                                        errorInfo = errorInfo.copy(
+                                            docId = row.document.id,
+                                            docType = row.document.type.name,
+                                            idempotencyKey = row.outbox.idempotencyKey.ifBlank { idempotencyKey }
+                                        ),
+                                        payloadJson = payloadJson
+                                    )
+                                }
                                 logRepository.log("sync document ${document.id}: ${errorInfo.summary()} corr=${errorInfo.correlationId}")
                                 return@async SyncRowResult.ERROR
                             }
                             if (resultBody?.queued == true && resultBody.oneCRef.isNullOrBlank()) {
-                                documentRepository.updateSyncState(
-                                    document.id,
-                                    SyncState.QUEUED_ON_SERVER,
-                                    oneCRef = null,
-                                    errorInfo = ru.whstock.app.domain.model.AppErrorInfo(
-                                        source = ru.whstock.app.domain.model.AppErrorSource.MIDDLEWARE,
-                                        operation = "post-document",
-                                        severity = ru.whstock.app.domain.model.AppErrorSeverity.INFO,
-                                        retryable = true,
-                                        serverCode = "QUEUED_ON_SERVER",
-                                        message = resultBody.message.ifBlank { "Документ принят middleware в очередь" },
-                                        docId = document.id,
-                                        docType = document.type.name,
-                                        idempotencyKey = idempotencyKey,
-                                        correlationId = resultBody.correlationId.ifBlank { correlationId }
-                                    ),
-                                    payloadJson = payloadJson
-                                )
+                                batch.rows.forEach { row ->
+                                    documentRepository.updateSyncState(
+                                        row.document.id,
+                                        SyncState.QUEUED_ON_SERVER,
+                                        oneCRef = null,
+                                        errorInfo = ru.whstock.app.domain.model.AppErrorInfo(
+                                            source = ru.whstock.app.domain.model.AppErrorSource.MIDDLEWARE,
+                                            operation = "post-document",
+                                            severity = ru.whstock.app.domain.model.AppErrorSeverity.INFO,
+                                            retryable = true,
+                                            serverCode = "QUEUED_ON_SERVER",
+                                            message = resultBody.message.ifBlank { "Документ принят middleware в очередь" },
+                                            docId = row.document.id,
+                                            docType = row.document.type.name,
+                                            idempotencyKey = row.outbox.idempotencyKey.ifBlank { idempotencyKey },
+                                            correlationId = resultBody.correlationId.ifBlank { correlationId }
+                                        ),
+                                        payloadJson = payloadJson
+                                    )
+                                }
                                 return@async SyncRowResult.QUEUED
                             }
                             // Extract 1C GUID if middleware returned it
                             val oneCRef = resultBody?.oneCRef
-                            documentRepository.updateSyncState(
-                                document.id, SyncState.SENT, oneCRef = oneCRef
-                            )
+                            batch.rows.forEach { row ->
+                                documentRepository.updateSyncState(
+                                    row.document.id, SyncState.SENT, oneCRef = oneCRef
+                                )
+                            }
                             SyncRowResult.SENT
                         } else {
                             val errorInfo = response?.let {
@@ -158,13 +185,19 @@ class SyncRepository(
                                 idempotencyKey = idempotencyKey,
                                 correlationId = correlationId
                             )
-                            documentRepository.updateSyncState(
-                                document.id,
-                                SyncState.ERROR,
-                                errorInfo.summary(),
-                                errorInfo = errorInfo,
-                                payloadJson = payloadJson
-                            )
+                            batch.rows.forEach { row ->
+                                documentRepository.updateSyncState(
+                                    row.document.id,
+                                    SyncState.ERROR,
+                                    errorInfo.summary(),
+                                    errorInfo = errorInfo.copy(
+                                        docId = row.document.id,
+                                        docType = row.document.type.name,
+                                        idempotencyKey = row.outbox.idempotencyKey.ifBlank { idempotencyKey }
+                                    ),
+                                    payloadJson = payloadJson
+                                )
+                            }
                             logRepository.log("sync document ${document.id}: ${errorInfo.summary()} corr=${errorInfo.correlationId}")
                             SyncRowResult.ERROR
                         }
@@ -172,8 +205,75 @@ class SyncRepository(
                 }.awaitAll()
             }
         }
-        results.count { it == SyncRowResult.SENT } to results.count { it == SyncRowResult.ERROR }
+        results.count { it == SyncRowResult.SENT } to results.count { it == SyncRowResult.ERROR } + missingDocuments
     }.onFailure { logRepository.log("flush outbox: ${it.message}") }
+
+    private fun buildSyncBatches(rows: List<OutboxDocument>, settings: AppSettings): List<SyncBatch> {
+        val grouped = rows.groupBy { row -> syncGroupKey(row.document, settings) ?: "single:${row.document.id}" }
+        return grouped.values.map { group ->
+            val sorted = group.sortedBy { it.document.id }
+            val first = sorted.first()
+            val canMerge = sorted.size > 1 && syncGroupKey(first.document, settings) != null
+            val document = if (canMerge) mergeDocuments(sorted) else first.document
+            val key = if (canMerge) {
+                val seed = sorted.joinToString("|") { row ->
+                    row.outbox.idempotencyKey.ifBlank { "doc:${row.outbox.docId}:${row.outbox.addedAt}" }
+                }
+                "group:${stableUuid(seed)}"
+            } else {
+                first.outbox.idempotencyKey.takeIf { it.isNotBlank() }
+                    ?: "doc:${first.outbox.docId}:${first.outbox.addedAt}"
+            }
+            SyncBatch(rows = sorted, document = document, idempotencyKey = key)
+        }
+    }
+
+    private fun syncGroupKey(document: WarehouseDocument, settings: AppSettings): String? = when (document.type) {
+        DocumentType.RECEIVE -> null
+        DocumentType.STOCKIN -> singleWarehouse(document)?.let { "STOCKIN|$it" }
+        DocumentType.WRITEOFF -> singleWarehouse(document)?.let {
+            "WRITEOFF|$it|${settings.oneCDefaultWriteoffReason.trim().lowercase()}"
+        }
+        DocumentType.MOVE -> moveDirection(document)?.let { (from, to) -> "MOVE|$from|$to" }
+        DocumentType.PRICE -> {
+            val currency = document.items.firstOrNull { it.priceDocCurrency.isNotBlank() }?.priceDocCurrency
+                ?: settings.oneCAccountingCurrency.trim().ifBlank { "UE" }
+            "PRICE|${currency.lowercase()}|${settings.oneCDefaultPriceType.trim().lowercase()}"
+        }
+    }
+
+    private fun singleWarehouse(document: WarehouseDocument): String? {
+        val warehouses = document.items.mapNotNull { item ->
+            item.warehouse.ifBlank { item.toWarehouse }.trim().takeIf { it.isNotBlank() }
+        }.distinctBy { it.lowercase() }
+        return warehouses.singleOrNull()?.lowercase()
+    }
+
+    private fun moveDirection(document: WarehouseDocument): Pair<String, String>? {
+        val directions = document.items.mapNotNull { item ->
+            val from = item.fromWarehouse.trim()
+            val to = item.toWarehouse.trim()
+            if (from.isBlank() || to.isBlank()) null else from.lowercase() to to.lowercase()
+        }.distinct()
+        return directions.singleOrNull()
+    }
+
+    private fun mergeDocuments(rows: List<OutboxDocument>): WarehouseDocument {
+        val first = rows.first().document
+        val ids = rows.joinToString("|") { it.document.id }
+        val typeTitle = first.type.title.lowercase()
+        return first.copy(
+            id = stableUuid("merged-doc:$ids"),
+            name = "Объединённый $typeTitle (${rows.size})",
+            status = DocumentStatus.CLOSED,
+            createdAt = rows.minOf { it.document.createdAt },
+            closedAt = rows.mapNotNull { it.document.closedAt }.maxOrNull(),
+            items = rows.flatMap { it.document.items }
+        )
+    }
+
+    private fun stableUuid(seed: String): String =
+        UUID.nameUUIDFromBytes(seed.toByteArray(StandardCharsets.UTF_8)).toString()
 }
 
 private enum class SyncRowResult {
@@ -181,6 +281,17 @@ private enum class SyncRowResult {
     QUEUED,
     ERROR
 }
+
+private data class OutboxDocument(
+    val outbox: OutboxEntity,
+    val document: WarehouseDocument
+)
+
+private data class SyncBatch(
+    val rows: List<OutboxDocument>,
+    val document: WarehouseDocument,
+    val idempotencyKey: String
+)
 
 /**
  * Формирует payload документа для middleware → 1С УНФ.

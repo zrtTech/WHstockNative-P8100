@@ -16,8 +16,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.whstock.app.AppContainer
 import ru.whstock.app.domain.model.DocumentAuditRecord
+import ru.whstock.app.domain.model.DocumentStatus
 import ru.whstock.app.domain.model.DocumentItem
 import ru.whstock.app.domain.model.DocumentType
+import ru.whstock.app.domain.model.SyncState
 
 enum class DocumentEditorBusyAction {
     SAVE_ITEM,
@@ -149,14 +151,31 @@ class DocumentEditorViewModel(private val container: AppContainer) : ViewModel()
         container.logAppFlow(
             "sync_to_1c_click docId=${document.id} type=${document.type.name} status=${document.status.name}"
         )
+        if (document.status == DocumentStatus.ACTIVE) {
+            _events.tryEmit("Сначала завершите документ")
+            return
+        }
+        if (document.syncState == SyncState.PENDING || document.syncState == SyncState.QUEUED_ON_SERVER) {
+            _events.tryEmit("Документ уже ожидает отправки")
+            return
+        }
+        if (document.items.isEmpty()) {
+            _events.tryEmit("Документ не содержит строк")
+            return
+        }
         viewModelScope.launch {
             runBusy(DocumentEditorBusyAction.QUEUE_SYNC) {
                 _isSyncing.value = true
                 try {
                     container.documentRepository.queueSync(document.id, document.type)
                     val (sent, errors) = container.syncRepository.flushOutbox().getOrDefault(0 to 0)
-                    if (errors > 0) _events.tryEmit("Ошибка отправки в 1С")
-                    else if (sent > 0) _events.tryEmit("Документ отправлен в 1С")
+                    when {
+                        errors > 0 -> _events.tryEmit("Ошибка отправки в 1С")
+                        sent > 0 -> _events.tryEmit("Документ отправлен в 1С")
+                        else -> _events.tryEmit("Документ поставлен в очередь отправки")
+                    }
+                } catch (e: Exception) {
+                    _events.tryEmit("Ошибка: ${e.message ?: "неизвестно"}")
                 } finally {
                     _isSyncing.value = false
                 }

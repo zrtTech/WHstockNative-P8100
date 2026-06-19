@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.whstock.app.AppContainer
+import ru.whstock.app.domain.model.SyncState
 import ru.whstock.app.domain.model.DocumentType
 import ru.whstock.app.domain.model.WarehouseDocument
 
@@ -71,6 +72,27 @@ class DocumentListViewModel(private val container: AppContainer) : ViewModel() {
                 actorName = employee?.employeeName.orEmpty()
             )
             onCreated(id)
+        }
+    }
+
+    fun deleteDocument(document: WarehouseDocument, onResult: (String) -> Unit) {
+        if (document.syncState == SyncState.SENT || !document.oneCRef.isNullOrBlank()) {
+            onResult("Документ уже проведён в 1С")
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val employee = container.settingsRepository.activeEmployeeSession()
+                container.documentRepository.deleteDocument(
+                    docId = document.id,
+                    actorId = employee?.employeeId.orEmpty(),
+                    actorName = employee?.employeeName.orEmpty()
+                )
+            }.onSuccess {
+                onResult("Документ удалён")
+            }.onFailure {
+                onResult("Не удалось удалить: ${it.message ?: "ошибка"}")
+            }
         }
     }
 

@@ -39,6 +39,7 @@ import ru.whstock.app.MainActivity
 import ru.whstock.app.ui.showCharacteristicPicker
 import ru.whstock.app.core.common.BrandRules
 import ru.whstock.app.core.common.CompositionValidator
+import ru.whstock.app.core.common.DemoReferenceResolver
 import ru.whstock.app.core.common.ImagePayloads
 import ru.whstock.app.core.common.TextNormalizers
 import ru.whstock.app.core.common.setSafeOnClickListener
@@ -500,7 +501,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         setEnabledRecursively(cutBinding.root, documentEditable)
         cutBinding.root.alpha = if (documentEditable) 1f else 0.6f
         configureWarehouseDropdown(cutBinding.cutWarehouse, currentSettings.warehouses.ifEmpty { AppSettings.DEFAULT_WAREHOUSES }, cutBinding.cutMeters)
-        configureCellDropdown(cutBinding.cutCell, currentSettings.knownCells, null)
+        configureCellDropdown(cutBinding.cutCell, effectiveKnownCells(previewProduct), null)
         viewModel.document.value?.type?.let { type -> rebindInputFlow(type) }
     }
 
@@ -664,7 +665,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
      */
     private fun applyProductAwareDropdowns(product: Product, type: DocumentType?) {
         val allWarehouses = currentSettings.warehouses.ifEmpty { AppSettings.DEFAULT_WAREHOUSES }
-        val allCells = currentSettings.knownCells
+        val allCells = effectiveKnownCells(product)
 
         // Склады и ячейки где у товара есть остаток
         val stockWarehouses = product.stockRows
@@ -846,11 +847,11 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
 
     private fun buildReceiveItem(existing: DocumentItem?, art: String): DocumentItem? {
         if (!validateBrandField()) {
-            Toast.makeText(requireContext(), "Выберите бренд из справочника 1С", Toast.LENGTH_LONG).show()
+            showValidationMessage(brandInput.error?.toString() ?: "Выберите бренд из справочника 1С")
             return null
         }
         if (cutBindings.any { !validateCellField(it.cutCell) }) {
-            Toast.makeText(requireContext(), "Проверьте ячейки: используйте только справочник 1С", Toast.LENGTH_LONG).show()
+            showValidationMessage(cellValidationMessage())
             return null
         }
         val cuts = cutBindings.mapNotNull { cutBinding ->
@@ -910,7 +911,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         val fromCellOk = validateCellField(binding.fromCellInput)
         val toCellOk = validateCellField(binding.toCellInput)
         if (!fromCellOk || !toCellOk) {
-            Toast.makeText(requireContext(), "Проверьте ячейки: используйте только справочник 1С", Toast.LENGTH_LONG).show()
+            showValidationMessage(cellValidationMessage())
             return null
         }
         if (fromCell.isNotBlank() && previewProduct != null) {
@@ -950,7 +951,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             return null
         }
         if (!validateCellField(binding.writeoffCellInput)) {
-            Toast.makeText(requireContext(), "Ячейка не найдена в справочнике 1С", Toast.LENGTH_SHORT).show()
+            showValidationMessage(cellValidationMessage())
             return null
         }
         if (cell.isNotBlank() && previewProduct != null) {
@@ -986,7 +987,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
             return null
         }
         if (!validateCellField(binding.stockinCellInput)) {
-            Toast.makeText(requireContext(), "Ячейка не найдена в справочнике 1С", Toast.LENGTH_SHORT).show()
+            showValidationMessage(cellValidationMessage())
             return null
         }
         return baseItem(existing, art).copy(
@@ -1766,15 +1767,11 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         val editedCells = editingItem?.let { item ->
             listOf(item.cell, item.fromCell, item.toCell) + item.cuts.map { it.cell }
         }.orEmpty()
-        return (currentSettings.knownCells + productCells + editedCells)
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinctBy { it.lowercase() }
-            .sortedWith(String.CASE_INSENSITIVE_ORDER)
+        return effectiveKnownCells(previewProduct, productCells + editedCells)
     }
 
     private fun allowedBrands(): List<String> {
-        return BrandRules.normalizeList(currentSettings.knownBrands)
+        return DemoReferenceResolver.effectiveKnownBrands(currentSettings, previewProduct)
     }
 
     private fun validateCellField(field: EditText): Boolean {
@@ -1783,11 +1780,11 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         if (cell.isBlank()) return true
         val cells = allowedCells()
         if (cells.isEmpty()) {
-            field.error = "Синхронизируйте ячейки из 1С"
+            field.error = cellValidationMessage()
             return false
         }
         if (cells.none { it.equals(cell, ignoreCase = true) }) {
-            field.error = "Ячейка не найдена в 1С"
+            field.error = cellValidationMessage()
             return false
         }
         return true
@@ -1836,6 +1833,18 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
                 appContainer.settingsRepository.update { it.copy(knownCells = merged) }
             }
         }
+    }
+
+    private fun effectiveKnownCells(
+        product: Product?,
+        extraCells: List<String> = emptyList()
+    ): List<String> = DemoReferenceResolver.effectiveKnownCells(currentSettings, product, extraCells)
+
+    private fun cellValidationMessage(): String =
+        "Ячейка не найдена в справочнике. Обновите справочники или включите демо-ячейки."
+
+    private fun showValidationMessage(message: String) {
+        Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
     }
 
     private fun showAuditDialog() {

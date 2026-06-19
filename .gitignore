@@ -7,8 +7,15 @@
 
 # Секреты и локальные настройки (НИКОГДА не коммитить)
 local.properties
+.env
+idempotency-store.json
+data/db.json
+node_modules/
 *.keystore
 *.jks
+
+# QA screenshots generated during emulator/manual runs
+/*.png
 
 # Мусор операционных систем
 .DS_Store

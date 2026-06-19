@@ -3,7 +3,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:paddingStart="20dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="8dp">
 
     <TextView
         android:layout_width="match_parent"
@@ -18,18 +21,16 @@
 
     <AutoCompleteTextView
         android:id="@+id/warehouse_spinner"
+        style="@style/Widget.WHstock.DialogEditText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="@drawable/bg_text_field"
         android:completionThreshold="0"
         android:cursorVisible="false"
         android:clickable="true"
         android:focusable="false"
         android:hint="Выберите склад"
         android:inputType="none"
-        android:minHeight="56dp"
-        android:paddingStart="16dp"
         android:paddingEnd="44dp"
         android:singleLine="true"
         android:textColor="@color/text_primary"
@@ -65,18 +66,15 @@
 
             <AutoCompleteTextView
                 android:id="@+id/cell_input"
+                style="@style/Widget.WHstock.DialogEditText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:background="@drawable/bg_text_field"
                 android:completionThreshold="1"
                 android:fontFamily="monospace"
                 android:hint="Не указана"
                 android:imeOptions="actionNext"
                 android:inputType="textCapCharacters|textNoSuggestions"
-                android:minHeight="60dp"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
                 android:selectAllOnFocus="true"
                 android:singleLine="true"
                 android:textColor="@color/text_primary"
@@ -105,16 +103,13 @@
 
             <EditText
                 android:id="@+id/meters_input"
+                style="@style/Widget.WHstock.DialogEditText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:background="@drawable/bg_text_field"
                 android:hint="0.0"
                 android:imeOptions="actionDone"
                 android:inputType="numberDecimal"
-                android:minHeight="60dp"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp"
                 android:selectAllOnFocus="true"
                 android:singleLine="true"
                 android:textColor="@color/text_primary"

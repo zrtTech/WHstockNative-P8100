@@ -32,7 +32,8 @@ private fun pluralItems(n: Int): String {
 }
 
 class DocumentAdapter(
-    private val onClick: (WarehouseDocument) -> Unit
+    private val onClick: (WarehouseDocument) -> Unit,
+    private val onDelete: (WarehouseDocument) -> Unit
 ) : ListAdapter<WarehouseDocument, DocumentAdapter.DocumentViewHolder>(DIFF) {
 
     companion object {
@@ -43,6 +44,7 @@ class DocumentAdapter(
                 a.status == b.status &&
                 a.syncState == b.syncState &&
                 a.items.size == b.items.size &&
+                a.items == b.items &&
                 a.createdAt == b.createdAt
         }
 
@@ -94,6 +96,8 @@ class DocumentAdapter(
 
             // ── Document name ──────────────────────────────────────────
             binding.title.text = item.name.ifBlank { typeName }
+            binding.itemSummary.text = documentSummary(item)
+            binding.itemSummary.isVisible = item.items.isNotEmpty()
 
             // ── Date (subtitle) ─────────────────────────────────────────
             val dateStr = DATE_FORMAT.get()!!.format(Date(item.createdAt))
@@ -132,6 +136,41 @@ class DocumentAdapter(
             binding.sync.applyBadge(syncContainer, syncColor)
 
             binding.root.setOnClickListener { onClick(item) }
+            binding.deleteButton.setOnClickListener { onDelete(item) }
         }
+
+        private fun documentSummary(document: WarehouseDocument): String {
+            val parts = document.items.take(2).map { item ->
+                when (document.type) {
+                    DocumentType.RECEIVE -> {
+                        val cuts = item.cuts.takeIf { it.isNotEmpty() }
+                        if (cuts != null) {
+                            val meters = cuts.sumOf { it.meters }
+                            val wh = cuts.firstOrNull()?.warehouse.orEmpty()
+                            "${item.art} • $wh • +${formatMeters(meters)} м"
+                        } else {
+                            "${item.art} • ${item.warehouse.ifBlank { item.toWarehouse }} • +${formatMeters(item.meters)} м"
+                        }
+                    }
+                    DocumentType.MOVE ->
+                        "${item.art} • ${item.fromWarehouse} ${item.fromCell} → ${item.toWarehouse} ${item.toCell} • ${formatMeters(item.meters)} м"
+                    DocumentType.WRITEOFF ->
+                        "${item.art} • ${item.warehouse} ${item.cell} • -${formatMeters(item.meters)} м"
+                    DocumentType.STOCKIN ->
+                        "${item.art} • ${item.warehouse} ${item.cell} • +${formatMeters(item.meters)} м"
+                    DocumentType.PRICE -> {
+                        val old = item.priceOldUeSnapshot.ifBlank { item.oldPrice.ifBlank { "?" } }
+                        val new = item.priceUeSnapshot.ifBlank { item.newPrice.ifBlank { "?" } }
+                        "${item.art} • $old → $new ${item.priceDocCurrency.ifBlank { "" }}".trim()
+                    }
+                }.replace(Regex("\\s+"), " ").trim()
+            }.toMutableList()
+            val rest = document.items.size - parts.size
+            if (rest > 0) parts += "+ $rest строк"
+            return parts.joinToString("  ·  ")
+        }
+
+        private fun formatMeters(value: Double): String =
+            String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
     }
 }

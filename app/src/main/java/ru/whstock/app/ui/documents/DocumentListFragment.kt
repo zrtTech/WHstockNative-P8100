@@ -65,18 +65,22 @@ class DocumentListFragment : Fragment(), ScanConsumer {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         applySafeTopInset(view)
 
-        adapter = DocumentAdapter { document ->
-            (requireActivity() as MainActivity).openDocumentEditor(
-                documentId = document.id,
-                documentName = document.name,
-                documentType = document.type
-            )
-        }
+        adapter = DocumentAdapter(
+            onClick = { document ->
+                (requireActivity() as MainActivity).openDocumentEditor(
+                    documentId = document.id,
+                    documentName = document.name,
+                    documentType = document.type
+                )
+            },
+            onDelete = { document -> confirmDeleteDocument(document) }
+        )
         binding.list.layoutManager = LinearLayoutManager(requireContext())
         binding.list.adapter = adapter
 
         binding.createButton.setSafeOnClickListener { showCreateDocumentDialog() }
         binding.managerSearchButton.setSafeOnClickListener { showManagerProductSearchDialog() }
+        binding.sendAllButton.setSafeOnClickListener { sendAllDocuments() }
 
         // Delegate search to ViewModel — filtering runs off main thread via flowOn(Dispatchers.Default)
         binding.searchInput.doAfterTextChanged { text ->
@@ -87,6 +91,9 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.documents.collect { docs -> renderDocuments(docs) }
         }
+        viewLifecycleOwner.lifecycleScope.launch {
+            mainViewModel.outboxCount.collect { count -> renderSendAllButton(count) }
+        }
     }
 
     private fun applySafeTopInset(view: View) {
@@ -94,7 +101,7 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         val initialTop = view.paddingTop
         val initialRight = view.paddingRight
         val initialBottom = view.paddingBottom
-        val comfortGap = resources.getDimensionPixelSize(R.dimen.space_12)
+        val comfortGap = resources.getDimensionPixelSize(R.dimen.space_4)
         ViewCompat.setOnApplyWindowInsetsListener(view) { target, insets ->
             val statusTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
             target.setPadding(initialLeft, initialTop + statusTop + comfortGap, initialRight, initialBottom)
@@ -131,21 +138,16 @@ class DocumentListFragment : Fragment(), ScanConsumer {
                 it.syncState == SyncState.QUEUED_ON_SERVER ||
                 it.syncState == SyncState.ERROR
         }
-
-        // Chip: показывает название раздела + иконку (не «Раздел», а «Приёмка», «Списание»…)
-        val white = ContextCompat.getColor(requireContext(), android.R.color.white)
-        binding.sectionChip.text = currentType.title
-        binding.sectionChip.setChipBackgroundColorResource(getSectionColor(currentType))
-        binding.sectionChip.setTextColor(white)
-        binding.sectionChip.chipIcon = ContextCompat.getDrawable(requireContext(), sectionIcon(currentType))
-        binding.sectionChip.chipIconTint = android.content.res.ColorStateList.valueOf(white)
+        val sectionColor = ContextCompat.getColor(requireContext(), getSectionColor(currentType))
 
         binding.headerCard?.setCardBackgroundColor(
             ContextCompat.getColor(requireContext(), R.color.surface)
         )
 
         binding.sectionTitle.text = currentType.title
+        binding.sectionTitle.setTextColor(sectionColor)
         binding.summaryText.text = "Актив: $activeCount • Закрыт: $closedCount • Очередь: $pendingCount"
+        renderSendAllButton(mainViewModel.outboxCount.value)
         adapter.submitList(docs)
         binding.emptyView.visibility = if (docs.isEmpty()) View.VISIBLE else View.GONE
         if (docs.isEmpty()) {
@@ -169,12 +171,53 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         DocumentType.PRICE    -> R.drawable.ic_nav_price
     }
 
-    private fun sectionContainer(type: DocumentType): Int = when (type) {
-        DocumentType.RECEIVE  -> R.color.secondary_container
-        DocumentType.MOVE     -> R.color.warning_surface
-        DocumentType.WRITEOFF -> R.color.danger_container
-        DocumentType.STOCKIN  -> R.color.primary_container
-        DocumentType.PRICE    -> R.color.success_container
+    private fun renderSendAllButton(outboxCount: Int) {
+        if (_binding == null) return
+        binding.sendAllButton.isEnabled = outboxCount > 0
+        binding.sendAllButton.text = if (outboxCount > 0) "Отправить всё ($outboxCount)" else "Отправить всё"
+    }
+
+    private fun sendAllDocuments() {
+        val outboxCount = mainViewModel.outboxCount.value
+        if (outboxCount <= 0) {
+            Toast.makeText(requireContext(), "Нет документов для отправки", Toast.LENGTH_SHORT).show()
+            return
+        }
+        binding.sendAllButton.isEnabled = false
+        binding.sendAllButton.text = "Отправка..."
+        mainViewModel.flushOutbox { result ->
+            if (_binding == null) return@flushOutbox
+            val message = result.fold(
+                onSuccess = { (sent, errors) ->
+                    when {
+                        sent > 0 && errors == 0 -> "Отправлено документов: $sent"
+                        sent > 0 && errors > 0 -> "Отправлено: $sent, ошибок: $errors"
+                        errors > 0 -> "Ошибка отправки документов: $errors"
+                        else -> "Документы приняты сервером или уже ожидают отправки"
+                    }
+                },
+                onFailure = { "Ошибка отправки: ${it.message ?: "неизвестно"}" }
+            )
+            Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+            renderSendAllButton(mainViewModel.outboxCount.value)
+        }
+    }
+
+    private fun confirmDeleteDocument(document: WarehouseDocument) {
+        if (document.syncState == SyncState.SENT || !document.oneCRef.isNullOrBlank()) {
+            Toast.makeText(requireContext(), "Документ уже проведён в 1С", Toast.LENGTH_LONG).show()
+            return
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Удалить документ?")
+            .setMessage("${document.type.title}: ${document.name.ifBlank { document.id }}\nСтрок: ${document.items.size}")
+            .setPositiveButton("Удалить") { _, _ ->
+                viewModel.deleteDocument(document) { message ->
+                    if (_binding != null) Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun showCreateDocumentDialog() {
