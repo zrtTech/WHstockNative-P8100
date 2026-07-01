@@ -11,9 +11,10 @@ class OutboxSyncWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as WarehouseApplication).appContainer
-        return container.syncRepository.flushOutbox().fold(
-            onSuccess = { Result.success() },
-            onFailure = { Result.retry() }
-        )
+        return runCatching {
+            container.productEditCoordinator.preparePreviousDays()
+            container.syncRepository.flushOutbox().getOrThrow()
+            container.productEditCoordinator.pushPreparedMetadata()
+        }.fold(onSuccess = { Result.success() }, onFailure = { Result.retry() })
     }
 }

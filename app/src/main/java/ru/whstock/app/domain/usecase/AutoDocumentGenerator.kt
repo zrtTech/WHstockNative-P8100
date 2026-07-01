@@ -43,7 +43,9 @@ class AutoDocumentGenerator(
         uid: String?,
         oldRows: List<StockRow>,
         newRows: List<StockRow>,
-        operationId: String? = null
+        operationId: String? = null,
+        scheduleSync: Boolean = true,
+        operationTimestamp: Long = System.currentTimeMillis()
     ): AutoDocResult {
         var writeoffs = 0
         var stockins = 0
@@ -53,8 +55,12 @@ class AutoDocumentGenerator(
         val oldByKey = oldRows.sortedBy { rowKey(it) }.associateBy { rowKey(it) }
         val newByKey = newRows.sortedBy { rowKey(it) }.associateBy { rowKey(it) }
 
-        // Ключи строк, уже обработанных как "to" для перемещения — не создаём STOCKIN повторно
-        val consumedAsMoveTargets = mutableSetOf<String>()
+        // Сколько метров новой строки уже покрыто перемещениями из старых строк.
+        // Остаток новой строки должен стать STOCKIN, а не потеряться.
+        val movedIntoTargets = mutableMapOf<String, Double>()
+
+        fun remainingTargetMeters(row: StockRow): Double =
+            (row.meters - movedIntoTargets.getOrDefault(rowKey(row), 0.0)).coerceAtLeast(0.0)
 
         suspend fun createAutoDocument(type: DocumentType, name: String, item: DocumentItem) {
             val stableKey = operationId?.let { "$it:${type.name}:${operationIndex++}" }
@@ -68,7 +74,9 @@ class AutoDocumentGenerator(
                     type = type,
                     name = name,
                     item = item.copy(id = stableUuid("auto-item:$stableKey")),
-                    idempotencyKey = "auto-doc:$stableKey"
+                    idempotencyKey = "auto-doc:$stableKey",
+                    scheduleSync = scheduleSync,
+                    createdAt = operationTimestamp
                 )
             }
         }
@@ -78,7 +86,7 @@ class AutoDocumentGenerator(
             if (key in newByKey || oldRow.meters <= 0.0) continue
 
             val newCandidates = newByKey.values
-                .filter { rowKey(it) !in oldByKey && it.meters > 0.0 }
+                .filter { rowKey(it) !in oldByKey && remainingTargetMeters(it) > 0.001 }
                 .sortedBy { rowKey(it) }
 
             // a) Тот же склад, другая ячейка → внутрисклад. перемещение
@@ -91,28 +99,46 @@ class AutoDocumentGenerator(
             val crossWarehouseMove = if (sameWarehouseMove == null) {
                 newCandidates.firstOrNull { candidate ->
                     !candidate.warehouse.equals(oldRow.warehouse, ignoreCase = true) &&
-                    !consumedAsMoveTargets.contains(rowKey(candidate)) &&
-                    kotlin.math.abs(candidate.meters - oldRow.meters) / oldRow.meters.coerceAtLeast(0.001) < 0.01
+                    kotlin.math.abs(remainingTargetMeters(candidate) - oldRow.meters) /
+                        oldRow.meters.coerceAtLeast(0.001) < 0.01
                 }
             } else null
 
             val moveTo = sameWarehouseMove ?: crossWarehouseMove
 
             if (moveTo != null) {
+                val moveMeters = minOf(oldRow.meters, remainingTargetMeters(moveTo))
                 createAutoDocument(
                     DocumentType.MOVE,
                     "Авто-перемещение $articul",
                     DocumentItem(
                         id = "",
                         art = articul, uid = uid,
-                        timestamp = System.currentTimeMillis(),
+                        timestamp = operationTimestamp,
                         fromWarehouse = oldRow.warehouse, fromCell = oldRow.cell,
                         toWarehouse = moveTo.warehouse, toCell = moveTo.cell,
-                        meters = minOf(oldRow.meters, moveTo.meters)
+                        meters = moveMeters
                     )
                 )
-                consumedAsMoveTargets.add(rowKey(moveTo))
+                movedIntoTargets[rowKey(moveTo)] =
+                    movedIntoTargets.getOrDefault(rowKey(moveTo), 0.0) + moveMeters
                 moves++
+
+                val writeoffRemainder = oldRow.meters - moveMeters
+                if (writeoffRemainder > 0.001) {
+                    createAutoDocument(
+                        DocumentType.WRITEOFF,
+                        "Авто-списание $articul",
+                        DocumentItem(
+                            id = "",
+                            art = articul, uid = uid,
+                            timestamp = operationTimestamp,
+                            warehouse = oldRow.warehouse, cell = oldRow.cell,
+                            meters = writeoffRemainder
+                        )
+                    )
+                    writeoffs++
+                }
             } else {
                 // Строка просто удалена → Списание
                 createAutoDocument(
@@ -121,7 +147,7 @@ class AutoDocumentGenerator(
                     DocumentItem(
                         id = "",
                         art = articul, uid = uid,
-                        timestamp = System.currentTimeMillis(),
+                        timestamp = operationTimestamp,
                         warehouse = oldRow.warehouse, cell = oldRow.cell,
                         meters = oldRow.meters
                     )
@@ -133,7 +159,8 @@ class AutoDocumentGenerator(
         // ── Шаг 2: новые строки, не являющиеся целью перемещения ──────────────
         for ((key, newRow) in newByKey) {
             if (key in oldByKey || newRow.meters <= 0.0) continue
-            if (rowKey(newRow) in consumedAsMoveTargets) continue
+            val stockinMeters = remainingTargetMeters(newRow)
+            if (stockinMeters <= 0.001) continue
 
             createAutoDocument(
                 DocumentType.STOCKIN,
@@ -141,9 +168,9 @@ class AutoDocumentGenerator(
                 DocumentItem(
                     id = "",
                     art = articul, uid = uid,
-                    timestamp = System.currentTimeMillis(),
+                    timestamp = operationTimestamp,
                     warehouse = newRow.warehouse, cell = newRow.cell,
-                    meters = newRow.meters
+                    meters = stockinMeters
                 )
             )
             stockins++
@@ -163,7 +190,7 @@ class AutoDocumentGenerator(
                     DocumentItem(
                         id = "",
                         art = articul, uid = uid,
-                        timestamp = System.currentTimeMillis(),
+                        timestamp = operationTimestamp,
                         warehouse = oldRow.warehouse, cell = oldRow.cell,
                         meters = -diff
                     )
@@ -177,7 +204,7 @@ class AutoDocumentGenerator(
                     DocumentItem(
                         id = "",
                         art = articul, uid = uid,
-                        timestamp = System.currentTimeMillis(),
+                        timestamp = operationTimestamp,
                         warehouse = newRow.warehouse, cell = newRow.cell,
                         meters = diff
                     )

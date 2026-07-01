@@ -3,8 +3,10 @@ package ru.whstock.app.ui.documents
 import android.os.Bundle
 import android.text.InputType
 import android.view.LayoutInflater
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -268,16 +270,26 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         val input = EditText(requireContext()).apply {
             hint = "Артикул или штрихкод"
             inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            isSingleLine = true
         }
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Поиск товара")
             .setView(input)
-            .setPositiveButton("Найти") { _, _ ->
-                if (managerSearchInFlight) return@setPositiveButton
+            .setPositiveButton("Найти", null)
+            .setNegativeButton("Отмена", null)
+            .create()
+        managerSearchDialog = dialog
+        dialog.setOnShowListener {
+            val positiveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE) as? MaterialButton
+            val submit = submit@{
+                if (managerSearchInFlight) return@submit
                 val value = input.text.toString().trim()
-                if (value.isBlank()) return@setPositiveButton
+                if (value.isBlank()) {
+                    input.error = "Введите артикул или штрихкод"
+                    return@submit
+                }
                 managerSearchInFlight = true
-                val positiveButton = managerSearchDialog?.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE) as? MaterialButton
                 positiveButton?.isEnabled = false
                 positiveButton?.text = "Поиск..."
                 lifecycleScope.launch {
@@ -286,23 +298,47 @@ class DocumentListFragment : Fragment(), ScanConsumer {
                         explicitType = if (value.contains("-")) null else "articul"
                     )
                     result.onSuccess {
+                        dialog.dismiss()
                         mainViewModel.openProduct(it)
                         (requireActivity() as MainActivity).openProductCard()
                     }.onFailure {
-                        Toast.makeText(requireContext(), it.message ?: getString(R.string.error_product_not_found), Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            requireContext(),
+                            it.message ?: getString(R.string.error_product_not_found),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                     managerSearchInFlight = false
                     positiveButton?.isEnabled = true
                     positiveButton?.text = "Найти"
                 }
             }
-            .setNegativeButton("Отмена", null)
-            .show()
-        managerSearchDialog = dialog
+            positiveButton?.setOnClickListener { submit() }
+            input.setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                    submit()
+                    true
+                } else {
+                    false
+                }
+            }
+            input.setOnKeyListener { _, keyCode, event ->
+                val submitKey = keyCode == KeyEvent.KEYCODE_ENTER ||
+                    keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+                if (submitKey && event.action == KeyEvent.ACTION_DOWN) {
+                    submit()
+                    true
+                } else {
+                    false
+                }
+            }
+            input.requestFocus()
+        }
         dialog.setOnDismissListener {
             managerSearchDialog = null
             managerSearchInFlight = false
         }
+        dialog.show()
     }
 
     override fun onDestroyView() {

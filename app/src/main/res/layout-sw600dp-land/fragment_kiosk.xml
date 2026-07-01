@@ -33,7 +33,7 @@
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/kiosk_hero_card"
             android:layout_width="match_parent"
-            android:layout_height="152dp"
+            android:layout_height="144dp"
             app:cardBackgroundColor="@color/kiosk_card_scrim_strong"
             app:cardCornerRadius="26dp"
             app:cardElevation="0dp"
@@ -110,7 +110,7 @@
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/kiosk_search_card"
             android:layout_width="match_parent"
-            android:layout_height="254dp"
+            android:layout_height="246dp"
             android:layout_marginTop="16dp"
             app:cardBackgroundColor="@color/surface_card"
             app:cardCornerRadius="24dp"
@@ -181,6 +181,7 @@
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="match_parent"
             android:layout_height="54dp"
+            android:layout_marginBottom="32dp"
             android:text="@string/manager_login"
             android:textColor="@color/kiosk_text_subtle"
             android:textSize="15sp"
@@ -290,6 +291,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:layout_marginTop="10dp"
+                android:layout_marginBottom="32dp"
                 android:text="Открыть A4"
                 android:textColor="@color/primary"
                 android:textSize="15sp"

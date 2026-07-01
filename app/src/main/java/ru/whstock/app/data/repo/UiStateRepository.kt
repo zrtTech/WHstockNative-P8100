@@ -28,15 +28,20 @@ class UiStateRepository(private val dao: UiStateDao) {
         }
 
     fun observePendingProductEdits(): Flow<List<PendingProductEdit>> =
-        dao.observePendingProductEdits().map { rows ->
-            rows.mapNotNull { row ->
+        dao.observePendingProductEdits().map(::mapPendingEdits)
+
+    suspend fun getPendingProductEdits(): List<PendingProductEdit> =
+        mapPendingEdits(dao.getPendingProductEdits())
+
+    private fun mapPendingEdits(rows: List<PendingProductEditEntity>): List<PendingProductEdit> =
+        rows.mapNotNull { row ->
                 val baseline = JsonCodec.fromJson<Product>(row.baselineJson)
                 val current = JsonCodec.fromJson<Product>(row.currentJson)
                 if (baseline == null || current == null) {
                     null
                 } else {
                     PendingProductEdit(
-                        articul = row.articul,
+                        articul = current.articul,
                         baseline = baseline,
                         current = current,
                         timestamp = row.timestamp,
@@ -45,7 +50,6 @@ class UiStateRepository(private val dao: UiStateDao) {
                     )
                 }
             }
-        }
 
     suspend fun replaceA4Buffer(arts: List<String>, details: Map<String, A4ItemDetails>) {
         val now = System.currentTimeMillis()
@@ -64,9 +68,10 @@ class UiStateRepository(private val dao: UiStateDao) {
     }
 
     suspend fun upsertPendingProductEdit(edit: PendingProductEdit) {
+        dao.deleteLegacyPendingProductEdit(edit.current.articul.trim())
         dao.upsertPendingProductEdit(
             PendingProductEditEntity(
-                articul = edit.articul,
+                articul = pendingEditStorageKey(edit),
                 baselineJson = JsonCodec.toJson(edit.baseline),
                 currentJson = JsonCodec.toJson(edit.current),
                 timestamp = edit.timestamp,
@@ -76,11 +81,18 @@ class UiStateRepository(private val dao: UiStateDao) {
         )
     }
 
-    suspend fun deletePendingProductEdit(articul: String) {
-        dao.deletePendingProductEdit(articul)
+    suspend fun deletePendingProductEdit(editId: String) {
+        dao.deletePendingProductEditById(editId)
     }
 
     suspend fun clearPendingProductEdits() {
         dao.clearPendingProductEdits()
     }
+}
+
+internal fun pendingEditStorageKey(edit: PendingProductEdit): String {
+    val characteristic = edit.current.selectedCharacteristicUid.orEmpty().trim()
+        .ifBlank { edit.current.selectedCharacteristicName.orEmpty().trim() }
+        .ifBlank { "default" }
+    return "${edit.current.articul.trim().uppercase()}|${characteristic.lowercase()}"
 }

@@ -16,6 +16,22 @@ const TEMPLATES_DIR = path.join(__dirname, 'templates');
 
 // Известные типы документов (для валидации)
 const KNOWN_DOC_TYPES = new Set(['RECEIVE_STOCKIN', 'MOVE', 'WRITEOFF', 'PRICE']);
+const priceBatchLocks = new Map();
+
+function serializePriceBatch(type, data, fn) {
+  if (type !== 'PRICE' || data.upsertDailyPriceDocument !== true) return fn();
+  const batchKey = String(data.priceBatchKey || '').trim();
+  if (!batchKey) return fn();
+  const previous = priceBatchLocks.get(batchKey) || Promise.resolve();
+  const run = previous.catch(() => {}).then(fn);
+  const tracked = run.finally(() => {
+    if (priceBatchLocks.get(batchKey) === tracked) {
+      priceBatchLocks.delete(batchKey);
+    }
+  });
+  priceBatchLocks.set(batchKey, tracked);
+  return run;
+}
 
 // ── Middleware ─────────────────────────────────────────────────
 app.use(express.json({ limit: '10mb' }));
@@ -254,12 +270,30 @@ app.post('/post-document', async (req, res) => {
     return res.json(payload);
   }
 
+  if (type === 'PRICE' && data.upsertDailyPriceDocument === true && !String(data.priceBatchKey || '').trim()) {
+    const payload = errorPayload({
+      code: 'PRICE_BATCH_KEY_REQUIRED',
+      message: 'Для дневного upsert PRICE нужен data.priceBatchKey',
+      source: 'VALIDATION',
+      retryable: false,
+      correlationId,
+    });
+    rememberIdempotent(key, { ...payload, httpStatus: 400 });
+    return res.status(400).json(payload);
+  }
+
+  if (type === 'PRICE' && data.upsertDailyPriceDocument === true) {
+    console.log(`[post-document] daily PRICE upsert batch=${data.priceBatchKey} doc=${data.id} corr=${correlationId}`);
+  }
+
   // Пробуем синхронно отправить в 1С — тот же эндпоинт что использует sync.js
   try {
-    const r = await fetch1C('/hs/sklad/post-document', {
-      method: 'POST',
-      body: JSON.stringify({ type, data }),
-    });
+    const r = await serializePriceBatch(type, data, () =>
+      fetch1C('/hs/sklad/post-document', {
+        method: 'POST',
+        body: JSON.stringify({ type, data }),
+      })
+    );
 
     if (r.ok) {
       const result = await r.json().catch(() => ({}));

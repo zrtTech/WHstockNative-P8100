@@ -30,6 +30,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import ru.whstock.app.MainActivity
@@ -45,6 +46,7 @@ import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.appContainer
 import ru.whstock.app.core.scanner.ClipboardScanHelper
 import ru.whstock.app.core.scanner.ScanConsumer
+import ru.whstock.app.core.scanner.ManagerQrCodes
 import ru.whstock.app.ui.adapter.A4PanelAdapter
 import android.widget.FrameLayout
 import kotlin.math.min
@@ -89,6 +91,18 @@ class KioskFragment : Fragment(), ScanConsumer {
                 val value = inlineInput.text.toString().trim()
                 if (value.isNotBlank()) searchFromInput(value)
                 true
+            }
+            inlineInput.setOnKeyListener { _, keyCode, event ->
+                val submitKey = keyCode == KeyEvent.KEYCODE_ENTER ||
+                    keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                    keyCode == KeyEvent.KEYCODE_TAB
+                if (submitKey && event.action == KeyEvent.ACTION_DOWN) {
+                    val value = inlineInput.text.toString().trim()
+                    if (value.isNotBlank()) searchScannedProduct(value)
+                    true
+                } else {
+                    false
+                }
             }
         } else {
             // На телефоне — открываем диалог как раньше
@@ -211,20 +225,30 @@ class KioskFragment : Fragment(), ScanConsumer {
 
         // QR-коды для запуска менеджерского режима прямо из киоска:
         // Распознаём форматы: LOGIN:xxx  MANAGER:xxx  WHMGR:xxx  или точное значение MANAGER_MODE
-        if (isManagerQrCode(code)) {
-            (requireActivity() as MainActivity).showLoginDialog()
+        if (ManagerQrCodes.isCandidate(code)) {
+            handleManagerQr(code)
             return
         }
-        if (a4Dialog?.isShowing == true) {
-            lifecycleScope.launch { collectA4Item(code, clearInputAfter = false, refocusInput = true) }
+        val collectForA4 = a4Dialog?.isShowing == true || mainViewModel.a4CollectMode.value
+        if (collectForA4) {
+            lifecycleScope.launch {
+                collectA4Item(code, clearInputAfter = false, refocusInput = false)
+                a4Dialog?.dismiss()
+                searchScannedProduct(code)
+            }
             return
         }
-        // Режим сбора A4: только добавляем в буфер, НЕ открываем карточку товара
-        if (mainViewModel.a4CollectMode.value) {
-            lifecycleScope.launch { collectA4Item(code, clearInputAfter = false, refocusInput = false) }
-            return
+        searchScannedProduct(code)
+    }
+
+    private fun searchScannedProduct(rawCode: String) {
+        val code = rawCode.trim()
+        if (code.isBlank()) return
+        resetIdleTimer()
+        binding.manualSearchInput?.apply {
+            setText(code)
+            selectAll()
         }
-        // Сканер штрихкода → характеристики не запрашиваем
         lastSearchFromBarcode = true
         viewModel.search(code)
     }
@@ -328,6 +352,7 @@ class KioskFragment : Fragment(), ScanConsumer {
     }
 
     private fun showProduct(product: Product) {
+        binding.manualSearchInput?.text?.clear()
         mainViewModel.openProduct(product)
         (requireActivity() as MainActivity).openProductCard()
     }
@@ -579,20 +604,24 @@ class KioskFragment : Fragment(), ScanConsumer {
         }
     }
 
-    /**
-     * Возвращает true, если сканированный код является QR-командой входа менеджера.
-     * Поддерживаемые форматы (регистр не важен):
-     *   LOGIN:anything   — классический
-     *   MANAGER:anything — псевдоним
-     *   WHMGR:anything   — короткий псевдоним
-     *   MANAGER_MODE     — точное слово (удобно для простого QR)
-     */
-    private fun isManagerQrCode(code: String): Boolean {
-        val upper = code.trim().uppercase()
-        return upper.startsWith("LOGIN:") ||
-            upper.startsWith("MANAGER:") ||
-            upper.startsWith("WHMGR:") ||
-            upper == "MANAGER_MODE"
+    private fun handleManagerQr(code: String) {
+        if (ManagerQrCodes.isPromptOnly(code)) {
+            (requireActivity() as MainActivity).showLoginDialog()
+            return
+        }
+        lifecycleScope.launch {
+            val employee = mainViewModel.authenticateEmployeeQr(code)
+            if (employee == null) {
+                Toast.makeText(requireContext(), "QR сотрудника не распознан", Toast.LENGTH_LONG).show()
+                (requireActivity() as MainActivity).showLoginDialog()
+                return@launch
+            }
+            mainViewModel.activateManagerEmployee(employee)
+            Toast.makeText(requireContext(), "Менеджер: ${employee.name}", Toast.LENGTH_SHORT).show()
+            (requireActivity() as MainActivity).openDocumentList(
+                ru.whstock.app.domain.model.DocumentType.RECEIVE
+            )
+        }
     }
 
     // ════════════════════════════════════════════════
@@ -610,8 +639,15 @@ class KioskFragment : Fragment(), ScanConsumer {
         idleJob?.cancel()
         val overlay = screensaverView ?: return
         idleJob = viewLifecycleOwner.lifecycleScope.launch {
-            delay(SCREENSAVER_DELAY_MS)
-            overlay.visibility = View.VISIBLE
+            while (isActive) {
+                delay(SCREENSAVER_DELAY_MS)
+                val activityReady = isResumed && requireActivity().hasWindowFocus()
+                val modalOpen = a4Dialog?.isShowing == true
+                if (activityReady && !modalOpen) {
+                    overlay.visibility = View.VISIBLE
+                    return@launch
+                }
+            }
         }
     }
 

@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
@@ -406,5 +407,129 @@ class SyncRepositoryFlushTest {
                 payloadJson = any()
             )
         }
+    }
+
+    @Test
+    fun `price edits from same day are posted as one 1C document`() = runTest {
+        val first = document(id = "price-1", type = DocumentType.PRICE).copy(
+            createdAt = 1_700_000_000_000L,
+            items = listOf(DocumentItem(id = "p1", art = "A-1", timestamp = 1L, newPrice = "10", priceDocCurrency = "UE"))
+        )
+        val second = document(id = "price-2", type = DocumentType.PRICE).copy(
+            createdAt = 1_700_000_100_000L,
+            items = listOf(DocumentItem(id = "p2", art = "A-2", timestamp = 2L, newPrice = "20", priceDocCurrency = "UE"))
+        )
+        coEvery { settingsRepository.getSettings() } returns baseSettings.copy(oneCDefaultPriceType = "Розничная")
+        coEvery { documentRepository.getPendingOutbox() } returns listOf(
+            outbox("price-1", idempotencyKey = "k1"), outbox("price-2", idempotencyKey = "k2")
+        )
+        coEvery { documentRepository.getDocument("price-1") } returns first
+        coEvery { documentRepository.getDocument("price-2") } returns second
+        val body = slot<PostDocumentRequest>()
+        coEvery { api.postDocument(any(), any(), capture(body)) } returns successResponse("price-ref")
+
+        sut.flushOutbox().getOrThrow()
+
+        coVerify(exactly = 1) { api.postDocument(any(), any(), any()) }
+        assertEquals(2, body.captured.data.items.size)
+        assertEquals(true, body.captured.data.upsertDailyPriceDocument)
+        assertEquals(first.priceDailyBusinessKey(baseSettings.copy(oneCDefaultPriceType = "Розничная")), body.captured.data.priceBatchKey)
+    }
+
+    @Test
+    fun `compatible price edits from different days are not merged`() = runTest {
+        val day = 86_400_000L
+        val first = document(id = "price-day-1", type = DocumentType.PRICE).copy(
+            createdAt = 1_700_000_000_000L,
+            items = listOf(DocumentItem(id = "p1", art = "A-1", timestamp = 1L, newPrice = "10", priceDocCurrency = "UE"))
+        )
+        val second = document(id = "price-day-2", type = DocumentType.PRICE).copy(
+            createdAt = first.createdAt + day,
+            items = listOf(DocumentItem(id = "p2", art = "A-2", timestamp = 2L, newPrice = "20", priceDocCurrency = "UE"))
+        )
+        coEvery { settingsRepository.getSettings() } returns baseSettings.copy(oneCDefaultPriceType = "Розничная")
+        coEvery { documentRepository.getPendingOutbox() } returns listOf(
+            outbox("price-day-1", idempotencyKey = "k1"), outbox("price-day-2", idempotencyKey = "k2")
+        )
+        coEvery { documentRepository.getDocument("price-day-1") } returns first
+        coEvery { documentRepository.getDocument("price-day-2") } returns second
+        val bodies = mutableListOf<PostDocumentRequest>()
+        coEvery { api.postDocument(any(), any(), capture(bodies)) } returns successResponse("price-ref")
+
+        sut.flushOutbox().getOrThrow()
+
+        coVerify(exactly = 2) { api.postDocument(any(), any(), any()) }
+        assertEquals(listOf(1, 1), bodies.map { it.data.items.size }.sorted())
+        assertNotEquals(bodies[0].data.id, bodies[1].data.id)
+    }
+
+    @Test
+    fun `writeoffs from one warehouse are posted as one document`() = runTest {
+        fun writeoff(id: String, art: String) = document(id, DocumentType.WRITEOFF).copy(
+            items = listOf(DocumentItem(id = "item-$id", art = art, timestamp = 1L, warehouse = "Магазин", cell = "A1", meters = 1.0))
+        )
+        coEvery { settingsRepository.getSettings() } returns baseSettings.copy(oneCDefaultWriteoffReason = "Инвентаризация")
+        coEvery { documentRepository.getPendingOutbox() } returns listOf(
+            outbox("w1", idempotencyKey = "w-key-1"), outbox("w2", idempotencyKey = "w-key-2")
+        )
+        coEvery { documentRepository.getDocument("w1") } returns writeoff("w1", "A-1")
+        coEvery { documentRepository.getDocument("w2") } returns writeoff("w2", "A-2")
+        val body = slot<PostDocumentRequest>()
+        coEvery { api.postDocument(any(), any(), capture(body)) } returns successResponse("writeoff-ref")
+
+        sut.flushOutbox().getOrThrow()
+
+        coVerify(exactly = 1) { api.postDocument(any(), any(), any()) }
+        assertEquals(2, body.captured.data.items.size)
+    }
+
+    @Test
+    fun `moves with different warehouse directions stay separate`() = runTest {
+        fun move(id: String, from: String, to: String) = document(id, DocumentType.MOVE).copy(
+            items = listOf(DocumentItem(id = "item-$id", art = id, timestamp = 1L, fromWarehouse = from, toWarehouse = to, meters = 1.0))
+        )
+        coEvery { documentRepository.getPendingOutbox() } returns listOf(
+            outbox("m1", idempotencyKey = "m-key-1"), outbox("m2", idempotencyKey = "m-key-2")
+        )
+        coEvery { documentRepository.getDocument("m1") } returns move("m1", "Магазин", "Склад")
+        coEvery { documentRepository.getDocument("m2") } returns move("m2", "Склад", "Магазин")
+        coEvery { api.postDocument(any(), any(), any()) } returns successResponse("move-ref")
+
+        sut.flushOutbox().getOrThrow()
+
+        coVerify(exactly = 2) { api.postDocument(any(), any(), any()) }
+    }
+
+    @Test
+    fun `repeated price edit keeps only latest line in merged document`() = runTest {
+        fun priceDoc(id: String, timestamp: Long, value: String) = document(id, DocumentType.PRICE).copy(
+            items = listOf(
+                DocumentItem(
+                    id = "item-$id",
+                    art = "LP001",
+                    uid = "product-1",
+                    charUid = "char-1",
+                    timestamp = timestamp,
+                    newPrice = value,
+                    priceUeSnapshot = value,
+                    priceDocCurrency = "UE"
+                )
+            )
+        )
+        coEvery { settingsRepository.getSettings() } returns baseSettings.copy(oneCDefaultPriceType = "Розничная")
+        coEvery { documentRepository.getPendingOutbox() } returns listOf(
+            outbox("old-price", idempotencyKey = "old-key"), outbox("new-price", idempotencyKey = "new-key")
+        )
+        coEvery { documentRepository.getDocument("old-price") } returns priceDoc("old-price", 10L, "46.0")
+        coEvery { documentRepository.getDocument("new-price") } returns priceDoc("new-price", 20L, "47.0")
+        val body = slot<PostDocumentRequest>()
+        coEvery { api.postDocument(any(), any(), capture(body)) } returns successResponse("price-ref")
+
+        sut.flushOutbox().getOrThrow()
+
+        assertEquals(1, body.captured.data.items.size)
+        assertEquals("47.0", body.captured.data.items.single().price)
+        assertEquals(true, body.captured.data.upsertDailyPriceDocument)
+        assertEquals(priceDoc("old-price", 10L, "46.0").priceDailyBusinessKey(baseSettings.copy(oneCDefaultPriceType = "Розничная")), body.captured.data.priceBatchKey)
     }
 }

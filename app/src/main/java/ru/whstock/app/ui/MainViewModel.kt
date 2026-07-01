@@ -3,8 +3,6 @@ package ru.whstock.app.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import java.nio.charset.StandardCharsets
-import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,14 +12,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import ru.whstock.app.AppContainer
-import ru.whstock.app.domain.model.DocumentItem
 import ru.whstock.app.domain.model.DocumentType
 import ru.whstock.app.domain.model.EmployeeIdentity
 import ru.whstock.app.domain.model.Product
 import ru.whstock.app.domain.model.A4ItemDetails
 import ru.whstock.app.domain.model.PendingProductEdit
-import ru.whstock.app.domain.model.PriceLineSnapshots
-import ru.whstock.app.domain.usecase.AutoDocumentGenerator
 
 data class A4BufferAddResult(
     val status: Status,
@@ -121,9 +116,20 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
     }
 
     fun openProduct(product: Product) {
-        _currentProductBaseline.value = product
-        _currentProduct.value = product
+        val pending = _pendingQueue.value.firstOrNull {
+            it.articul.equals(product.articul, ignoreCase = true) &&
+                sameCharacteristic(it.current, product)
+        }
+        val visibleProduct = pending?.current ?: product
+        _currentProductBaseline.value = visibleProduct
+        _currentProduct.value = visibleProduct
         _currentProductDirty.value = false
+    }
+
+    private fun sameCharacteristic(left: Product, right: Product): Boolean {
+        val leftUid = left.selectedCharacteristicUid.orEmpty().trim()
+        val rightUid = right.selectedCharacteristicUid.orEmpty().trim()
+        return leftUid.isBlank() || rightUid.isBlank() || leftUid.equals(rightUid, ignoreCase = true)
     }
 
     fun setCurrentProduct(product: Product?) {
@@ -160,22 +166,42 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
         _managerSessionEdits.value = 0
     }
 
-    /** Добавить товар в очередь. Если товар уже есть — заменяет существующую запись. */
-    fun addToQueue(baseline: Product, current: Product) {
-        val edit = PendingProductEdit(
-            articul = current.articul,
-            baseline = baseline,
-            current = current
-        )
+    /** Добавить товар в очередь. Запись в Room завершается до возврата вызывающему коду. */
+    suspend fun enqueueEdit(baseline: Product, current: Product): PendingProductEdit {
+        val existing = _pendingQueue.value.firstOrNull {
+            it.articul.equals(current.articul, ignoreCase = true) && sameCharacteristic(it.current, current)
+        }
+        val edit = when {
+            existing == null -> PendingProductEdit(
+                articul = current.articul,
+                baseline = baseline,
+                current = current
+            )
+            !existing.documentsCreated -> existing.copy(current = current, timestamp = System.currentTimeMillis())
+            else -> PendingProductEdit(
+                articul = current.articul,
+                baseline = existing.current,
+                current = current
+            )
+        }
+        container.uiStateRepository.upsertPendingProductEdit(edit)
         _pendingQueue.value = _pendingQueue.value
-            .filter { !it.articul.equals(current.articul, ignoreCase = true) } + edit
-        viewModelScope.launch { container.uiStateRepository.upsertPendingProductEdit(edit) }
+            .filterNot {
+                it.articul.equals(current.articul, ignoreCase = true) && sameCharacteristic(it.current, current)
+            } + edit
+        return edit
     }
 
-    fun removeFromQueue(articul: String) {
+    fun addToQueue(baseline: Product, current: Product) {
+        viewModelScope.launch { enqueueEdit(baseline, current) }
+    }
+
+    fun removeFromQueue(edit: PendingProductEdit) {
         _pendingQueue.value = _pendingQueue.value
-            .filter { !it.articul.equals(articul, ignoreCase = true) }
-        viewModelScope.launch { container.uiStateRepository.deletePendingProductEdit(articul) }
+            .filterNot { it.editId == edit.editId }
+        viewModelScope.launch {
+            container.uiStateRepository.deletePendingProductEdit(edit.editId)
+        }
     }
 
     fun clearQueue() {
@@ -186,171 +212,14 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
     fun pendingQueueSize(): Int = _pendingQueue.value.size
 
     /**
-     * Создаёт документы остатков (WRITEOFF/STOCKIN/MOVE) и документ цены (PRICE) для правки.
-     * Только локальные записи Room → outbox; реальная отправка в 1С идёт через WorkManager.
-     * Вынесено из ProductCardFragment, чтобы и немедленная отправка, и flush очереди,
-     * и выход/logout использовали одну реализацию.
-     */
-    private suspend fun generateStockAndPriceDocs(
-        product: Product,
-        baseline: Product,
-        operationId: String? = null
-    ) {
-        val docRepo = container.documentRepository
-        AutoDocumentGenerator(docRepo).generate(
-            articul = product.articul,
-            uid = product.uid,
-            oldRows = baseline.stockRows,
-            newRows = product.stockRows,
-            operationId = operationId
-        )
-        val priceDiff = kotlin.math.abs(product.priceRub - baseline.priceRub)
-        if (priceDiff > 0.001 && product.priceRub > 0) {
-            val settings = container.settingsRepository.getSettings()
-            val snaps = if (product.priceUe > 0) {
-                PriceLineSnapshots.fromUeAmounts(product.priceUe, baseline.priceUe, settings)
-            } else {
-                PriceLineSnapshots.fromRubAmounts(product.priceRub, baseline.priceRub, settings).getOrNull()
-            }
-            if (snaps != null) {
-                val item = DocumentItem(
-                    id = "",
-                    art = product.articul,
-                    uid = product.uid,
-                    charUid = product.selectedCharacteristicUid,
-                    charName = product.selectedCharacteristicName,
-                    timestamp = System.currentTimeMillis(),
-                    // "p" / "oldP" → цена в валюте документа (у.е.), именно её ждёт 1С:УНФ
-                    newPrice = snaps.ueNewFormatted,
-                    oldPrice = snaps.ueOldFormatted,
-                    priceDocCurrency = snaps.docCurrency,
-                    priceFxRate = snaps.fxRateFormatted,
-                    priceRubSnapshot = snaps.rubNewFormatted,
-                    priceUeSnapshot = snaps.ueNewFormatted,
-                    priceOldRubSnapshot = snaps.rubOldFormatted,
-                    priceOldUeSnapshot = snaps.ueOldFormatted
-                )
-                if (operationId == null) {
-                    val docId = docRepo.createDocument(DocumentType.PRICE, "Авто-цена ${product.articul}")
-                    docRepo.saveItem(docId, item.copy(id = UUID.randomUUID().toString()))
-                    docRepo.closeAndQueueSync(docId, DocumentType.PRICE)
-                } else {
-                    docRepo.ensureAutoDocumentQueued(
-                        docId = stableUuid("auto-price-doc:$operationId"),
-                        type = DocumentType.PRICE,
-                        name = "Авто-цена ${product.articul}",
-                        item = item.copy(id = stableUuid("auto-price-item:$operationId")),
-                        idempotencyKey = "auto-price:$operationId"
-                    )
-                }
-            }
-        }
-    }
-
-    /**
-     * Немедленная отправка одной правки (бесшовный режим): сначала документы (локально, в outbox),
-     * затем push метаданных/цены в 1С. Документы-первыми → при сбое push изменения не теряются:
-     * документы уже в outbox и доедут через WorkManager. Бросает исключение при ошибке push.
-     *
-     * operationId детерминирован по паре baseline/current → повтор того же изменения при retry
-     * не создаёт дубли, а другое изменение из того же baseline получает отдельный набор документов.
-     */
-    suspend fun applyEdit(product: Product, baseline: Product) {
-        val operationId = stableUuid(seamlessOperationSeed(product, baseline))
-        generateStockAndPriceDocs(product, baseline, operationId)
-        val push = container.productRepository.pushProductChanges(product)
-        if (push.isFailure) throw push.exceptionOrNull() ?: RuntimeException("push failed")
-    }
-
-    private fun seamlessOperationSeed(product: Product, baseline: Product): String =
-        buildString {
-            append("seamless:")
-            append(product.articul.trim().uppercase()).append('|')
-            append("baseline=").append(productFingerprint(baseline)).append('|')
-            append("current=").append(productFingerprint(product))
-        }
-
-    private fun productFingerprint(product: Product): String =
-        listOf(
-            product.articul.trim().uppercase(),
-            product.uid.trim(),
-            product.namePrint.trim(),
-            product.name.trim(),
-            product.fullName.trim(),
-            product.priceRub.toString(),
-            product.priceUe.toString(),
-            product.width.trim(),
-            product.composition.trim(),
-            product.brand.trim(),
-            product.density.trim(),
-            product.selectedCharacteristicUid.orEmpty().trim(),
-            product.selectedCharacteristicName.orEmpty().trim(),
-            product.stockRows
-                .sortedWith(compareBy({ it.warehouse.trim().lowercase() }, { it.cell.trim().lowercase() }))
-                .joinToString(";") { row ->
-                    "${row.warehouse.trim().lowercase()},${row.cell.trim().lowercase()},${row.meters}"
-                },
-            product.pendingPhotoBase64.orEmpty().hashCode().toString()
-        ).joinToString("|")
-
-    /**
-     * Добавляет в очередь правку у которой документы остатков/цены уже созданы
-     * (бесшовный режим: push упал ПОСЛЕ того как generateStockAndPriceDocs завершился).
-     * При flush очередь пропустит создание документов (documentsCreated=true) и повторит
-     * только pushProductChanges — метаданные и фото дойдут при следующей попытке.
-     */
-    fun addToQueueWithDocsCreated(baseline: Product, current: Product) {
-        val edit = PendingProductEdit(
-            articul = current.articul,
-            baseline = baseline,
-            current = current,
-            documentsCreated = true
-        )
-        _pendingQueue.value = _pendingQueue.value
-            .filter { !it.articul.equals(current.articul, ignoreCase = true) } + edit
-        viewModelScope.launch { container.uiStateRepository.upsertPendingProductEdit(edit) }
-    }
-
-    /**
-     * Отправка одной накопленной правки из очереди. Идемпотентна: документы создаются один раз
-     * (флаг documentsCreated), повторный push по абсолютным значениям безопасен. Это защищает
-     * от дублирования документов, если push упал уже после создания документов.
-     */
-    suspend fun applyPendingEdit(edit: PendingProductEdit): Result<Unit> = runCatching {
-        if (!edit.documentsCreated) {
-            generateStockAndPriceDocs(edit.current, edit.baseline, edit.editId)
-            markEditDocumentsCreated(edit)
-        }
-        val push = container.productRepository.pushProductChanges(edit.current)
-        if (push.isFailure) throw push.exceptionOrNull() ?: RuntimeException("push failed")
-    }
-
-    private fun stableUuid(seed: String): String =
-        UUID.nameUUIDFromBytes(seed.toByteArray(StandardCharsets.UTF_8)).toString()
-
-    private suspend fun markEditDocumentsCreated(edit: PendingProductEdit) {
-        val updated = edit.copy(documentsCreated = true)
-        _pendingQueue.value = _pendingQueue.value.map { if (it.editId == edit.editId) updated else it }
-        container.uiStateRepository.upsertPendingProductEdit(updated)
-    }
-
-    /**
      * Отправляет всю очередь правок в 1С. Успешные удаляются из очереди (Room + память),
      * неуспешные остаются для повторной попытки. Возвращает (успешно, ошибок).
      */
     suspend fun flushPendingQueue(): Pair<Int, Int> {
-        val items = _pendingQueue.value.toList()
-        var ok = 0
-        var fail = 0
-        for (edit in items) {
-            applyPendingEdit(edit).fold(
-                onSuccess = {
-                    ok++
-                    removeFromQueue(edit.articul)
-                },
-                onFailure = { fail++ }
-            )
-        }
+        val prepared = container.productEditCoordinator.prepareAll()
+        if (prepared.isNotEmpty()) container.syncScheduler.scheduleImmediate()
+        val (ok, fail) = container.productEditCoordinator.pushPreparedMetadata()
+        _pendingQueue.value = container.uiStateRepository.getPendingProductEdits()
         incrementSessionEditsBy(ok)
         return ok to fail
     }
@@ -431,6 +300,17 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
                 .collect { edits ->
                     if (_pendingQueue.value != edits) {
                         _pendingQueue.value = edits
+                        val current = _currentProduct.value
+                        if (current != null && !_currentProductDirty.value) {
+                            val pending = edits.firstOrNull {
+                                it.articul.equals(current.articul, ignoreCase = true) &&
+                                    sameCharacteristic(it.current, current)
+                            }
+                            if (pending != null) {
+                                _currentProductBaseline.value = pending.current
+                                _currentProduct.value = pending.current
+                            }
+                        }
                     }
                 }
         }
@@ -454,6 +334,22 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
             container.settingsRepository.loginEmployee(identity)
             _activeEmployee.value = identity
         }
+    }
+
+    suspend fun authenticateEmployeeQr(code: String): EmployeeIdentity? =
+        container.settingsRepository.verifyEmployeeByPinOrQr(code)
+
+    suspend fun activateTemporaryEmployee(identity: EmployeeIdentity) {
+        container.settingsRepository.loginEmployee(identity)
+        _activeEmployee.value = identity
+        _temporaryManagerMode.value = true
+    }
+
+    suspend fun activateManagerEmployee(identity: EmployeeIdentity) {
+        container.settingsRepository.login()
+        container.settingsRepository.loginEmployee(identity)
+        _activeEmployee.value = identity
+        _managerLoggedIn.value = true
     }
 
     fun refreshEmployeeState() {

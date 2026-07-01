@@ -165,6 +165,10 @@ class SyncPayloadMappingTest {
         val p = d.toPayload(baseSettings)
         assertEquals("Оптовая", p.priceType)
         assertEquals("UE", p.currency)
+        assertEquals(true, p.upsertDailyPriceDocument)
+        assertNotNull(p.priceBatchKey)
+        assertTrue(p.priceBatchKey!!.startsWith("PRICE|"))
+        assertTrue(p.priceBatchKey!!.contains("|ооо «текстиль»|оптовая|ue"))
         assertNull(p.writeoffReason)
     }
 

@@ -19,6 +19,9 @@ import ru.whstock.app.domain.model.SyncState
 import ru.whstock.app.domain.model.WarehouseDocument
 import ru.whstock.app.domain.usecase.DocumentSyncValidator
 import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -228,17 +231,20 @@ class SyncRepository(
         }
     }
 
-    private fun syncGroupKey(document: WarehouseDocument, settings: AppSettings): String? = when (document.type) {
+    private fun syncGroupKey(document: WarehouseDocument, settings: AppSettings): String? {
+        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(document.createdAt))
+        val businessKey = when (document.type) {
         DocumentType.RECEIVE -> null
         DocumentType.STOCKIN -> singleWarehouse(document)?.let { "STOCKIN|$it" }
         DocumentType.WRITEOFF -> singleWarehouse(document)?.let {
             "WRITEOFF|$it|${settings.oneCDefaultWriteoffReason.trim().lowercase()}"
         }
         DocumentType.MOVE -> moveDirection(document)?.let { (from, to) -> "MOVE|$from|$to" }
-        DocumentType.PRICE -> {
-            val currency = document.items.firstOrNull { it.priceDocCurrency.isNotBlank() }?.priceDocCurrency
-                ?: settings.oneCAccountingCurrency.trim().ifBlank { "UE" }
-            "PRICE|${currency.lowercase()}|${settings.oneCDefaultPriceType.trim().lowercase()}"
+        DocumentType.PRICE -> document.priceDailyBusinessKey(settings)
+        }
+        return when (document.type) {
+            DocumentType.PRICE -> businessKey
+            else -> businessKey?.let { "$day|$it" }
         }
     }
 
@@ -268,8 +274,40 @@ class SyncRepository(
             status = DocumentStatus.CLOSED,
             createdAt = rows.minOf { it.document.createdAt },
             closedAt = rows.mapNotNull { it.document.closedAt }.maxOrNull(),
-            items = rows.flatMap { it.document.items }
+            items = mergeItems(first.type, rows.flatMap { it.document.items })
         )
+    }
+
+    private fun mergeItems(type: DocumentType, items: List<DocumentItem>): List<DocumentItem> = when (type) {
+        DocumentType.PRICE -> items
+            .groupBy { "${it.art.trim().uppercase()}|${it.uid.orEmpty()}|${it.charUid.orEmpty()}" }
+            .map { (key, lines) ->
+                lines.maxBy { it.timestamp }.copy(id = stableUuid("merged-price-item:$key"))
+            }
+        DocumentType.WRITEOFF, DocumentType.STOCKIN -> items
+            .groupBy {
+                "${it.art.trim().uppercase()}|${it.uid.orEmpty()}|${it.charUid.orEmpty()}|" +
+                    "${it.warehouse.trim().lowercase()}|${it.cell.trim().lowercase()}"
+            }
+            .map { (key, lines) ->
+                lines.maxBy { it.timestamp }.copy(
+                    id = stableUuid("merged-stock-item:${type.name}:$key"),
+                    meters = lines.sumOf { it.meters }
+                )
+            }
+        DocumentType.MOVE -> items
+            .groupBy {
+                "${it.art.trim().uppercase()}|${it.uid.orEmpty()}|${it.charUid.orEmpty()}|" +
+                    "${it.fromWarehouse.trim().lowercase()}|${it.fromCell.trim().lowercase()}|" +
+                    "${it.toWarehouse.trim().lowercase()}|${it.toCell.trim().lowercase()}"
+            }
+            .map { (key, lines) ->
+                lines.maxBy { it.timestamp }.copy(
+                    id = stableUuid("merged-move-item:$key"),
+                    meters = lines.sumOf { it.meters }
+                )
+            }
+        DocumentType.RECEIVE -> items
     }
 
     private fun stableUuid(seed: String): String =
@@ -293,6 +331,20 @@ private data class SyncBatch(
     val idempotencyKey: String
 )
 
+internal fun WarehouseDocument.priceDailyBusinessKey(settings: AppSettings): String? {
+    if (type != DocumentType.PRICE) return null
+    val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(createdAt))
+    val organization = settings.oneCOrganization.businessKeyPart("no-org")
+    val priceType = settings.oneCDefaultPriceType.businessKeyPart("no-price-type")
+    val currency = (items.firstOrNull { it.priceDocCurrency.isNotBlank() }?.priceDocCurrency
+        ?: settings.oneCAccountingCurrency.trim().ifBlank { "UE" })
+        .businessKeyPart("ue")
+    return listOf("PRICE", day, organization, priceType, currency).joinToString("|")
+}
+
+private fun String.businessKeyPart(fallback: String): String =
+    trim().ifBlank { fallback }.lowercase(Locale.ROOT)
+
 /**
  * Формирует payload документа для middleware → 1С УНФ.
  *
@@ -309,6 +361,7 @@ private data class SyncBatch(
  */
 internal fun WarehouseDocument.toPayload(settings: AppSettings): DocumentPayload {
     val organization = settings.oneCOrganization.takeIf { it.isNotBlank() }
+    val priceBatchKey = priceDailyBusinessKey(settings)
 
     val (writeoffReason, priceType, currency) = when (type) {
         DocumentType.WRITEOFF -> Triple(
@@ -340,6 +393,8 @@ internal fun WarehouseDocument.toPayload(settings: AppSettings): DocumentPayload
         writeoffReason = writeoffReason,
         priceType = priceType,
         currency = currency,
+        priceBatchKey = priceBatchKey,
+        upsertDailyPriceDocument = if (type == DocumentType.PRICE) true else null,
         closedAt = closedAt?.let { DateFormats.toIso(it) },
         docWarehouse = docWarehouse.takeIf { it.isNotBlank() },
         sentAt = sentAt?.let { DateFormats.toIso(it) },

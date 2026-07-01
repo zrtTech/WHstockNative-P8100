@@ -14,6 +14,7 @@ import com.google.gson.annotations.SerializedName
  * Имена полей в JSON совпадают с теми, что были у Map-версии (см. SyncRepository.toPayload):
  * - `id`, `name`, `status`, `createdAt`, `syncStatus`, `items` — общие;
  * - `organization`, `writeoffReason`, `priceType`, `currency`, `docWarehouse` — справочники 1С;
+ * - `priceBatchKey`, `upsertDailyPriceDocument` — дневной upsert-контракт для PRICE;
  * - `closedAt`, `sentAt`, `notes`, `responsible` — метаданные документа.
  */
 data class DocumentPayload(
@@ -27,6 +28,8 @@ data class DocumentPayload(
     val writeoffReason: String? = null,
     val priceType: String? = null,
     val currency: String? = null,
+    val priceBatchKey: String? = null,
+    val upsertDailyPriceDocument: Boolean? = null,
     val closedAt: String? = null,
     val docWarehouse: String? = null,
     val sentAt: String? = null,

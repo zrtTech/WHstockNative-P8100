@@ -13,6 +13,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ru.whstock.app.core.common.BrandRules
 import ru.whstock.app.core.common.JsonCodec
 import ru.whstock.app.core.common.PasswordHasher
@@ -26,6 +28,8 @@ import ru.whstock.app.domain.model.PrinterMethod
 private val Context.settingsDataStore by preferencesDataStore(name = "whstock_settings")
 
 class SettingsRepository(private val context: Context) {
+    private val mutationMutex = Mutex()
+
     private object Keys {
         val serverUrl = stringPreferencesKey("server_url")
         val serverUser = stringPreferencesKey("server_user")
@@ -91,7 +95,11 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun getSettings(): AppSettings = settingsFlow.first()
 
-    suspend fun save(settings: AppSettings) {
+    suspend fun save(settings: AppSettings) = mutationMutex.withLock {
+        saveUnlocked(settings)
+    }
+
+    private suspend fun saveUnlocked(settings: AppSettings) {
         val warehouses = WarehouseNames.normalizeList(settings.warehouses)
         val knownCells = settings.knownCells.map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().sorted()
         val knownBrands = BrandRules.normalizeList(settings.knownBrands)
@@ -156,8 +164,8 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun update(block: (AppSettings) -> AppSettings) {
-        save(block(getSettings()))
+    suspend fun update(block: (AppSettings) -> AppSettings) = mutationMutex.withLock {
+        saveUnlocked(block(getSettings()))
     }
 
     suspend fun verifyManagerPassword(password: String): Boolean {
@@ -232,6 +240,15 @@ class SettingsRepository(private val context: Context) {
             normalized.startsWith("EMP:") -> {
                 val employeeId = input.split(":").getOrNull(1)?.trim().orEmpty()
                 employees.firstOrNull { it.id.equals(employeeId, ignoreCase = true) }
+            }
+            normalized.startsWith("LOGIN:") ||
+                normalized.startsWith("MANAGER:") ||
+                normalized.startsWith("WHMGR:") -> {
+                val token = input.substringAfter(':', "").trim()
+                employees.firstOrNull {
+                    it.qrToken.equals(token, ignoreCase = true) ||
+                        it.id.equals(token, ignoreCase = true)
+                }
             }
             else -> employees.firstOrNull { it.qrToken.isNotBlank() && it.qrToken.equals(input, ignoreCase = true) }
         }

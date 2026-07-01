@@ -78,15 +78,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_14"
-                android:baselineAligned="false"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
                 <EditText
                     android:id="@+id/search_input"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:background="@drawable/bg_text_field"
                     android:hint="@string/hint_search_documents"
                     android:minHeight="@dimen/touch_button"
@@ -97,39 +94,50 @@
                     android:textColorHint="@color/text_hint"
                     android:textSize="14sp" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/manager_search_button"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="156dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_10"
-                    android:minHeight="@dimen/touch_button"
-                    android:text="Карточка"
-                    app:cornerRadius="@dimen/radius_md"
-                    app:icon="@drawable/ic_search"
-                    app:iconPadding="6dp" />
+                    android:layout_marginTop="@dimen/space_10"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/send_all_button"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="168dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_10"
-                    android:minHeight="@dimen/touch_button"
-                    android:text="Отправить всё"
-                    app:cornerRadius="@dimen/radius_md" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/manager_search_button"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:minHeight="@dimen/touch_button"
+                        android:text="Карточка"
+                        android:textSize="11sp"
+                        app:cornerRadius="@dimen/radius_md" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/create_button"
-                    android:layout_width="168dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/space_10"
-                    android:layout_marginEnd="@dimen/space_8"
-                    android:minHeight="@dimen/touch_button"
-                    android:text="Создать"
-                    app:cornerRadius="@dimen/radius_md"
-                    app:icon="@drawable/ic_plus"
-                    app:iconPadding="6dp" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/send_all_button"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/space_8"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:minHeight="@dimen/touch_button"
+                        android:text="Отправить всё"
+                        android:textSize="11sp"
+                        app:cornerRadius="@dimen/radius_md" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/create_button"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/space_8"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:minHeight="@dimen/touch_button"
+                        android:text="Создать"
+                        android:textSize="11sp"
+                        app:cornerRadius="@dimen/radius_md" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -167,60 +175,55 @@
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="0.17"
+                        android:layout_weight="0.12"
                         android:text="Тип"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
+                        android:textSize="9sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="0.31"
+                        android:layout_weight="0.25"
                         android:text="Документ"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
+                        android:textSize="9sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="0.18"
+                        android:layout_weight="0.14"
                         android:text="Дата"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
+                        android:textSize="9sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
                         android:layout_weight="0.14"
                         android:text="Статус"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
+                        android:textSize="9sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="0.10"
+                        android:layout_weight="0.13"
                         android:text="Строки"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
+                        android:textSize="9sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="0.18"
+                        android:layout_weight="0.22"
                         android:text="Синхронизация"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp"
+                        android:textSize="9sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 

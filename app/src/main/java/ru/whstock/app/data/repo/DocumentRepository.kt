@@ -217,7 +217,9 @@ class DocumentRepository(
         type: DocumentType,
         name: String,
         item: DocumentItem,
-        idempotencyKey: String
+        idempotencyKey: String,
+        scheduleSync: Boolean = true,
+        createdAt: Long = System.currentTimeMillis()
     ) {
         database.withTransaction {
             val now = System.currentTimeMillis()
@@ -231,7 +233,7 @@ class DocumentRepository(
                         type = type.name,
                         name = name,
                         status = DocumentStatus.CLOSED.name,
-                        createdAt = now,
+                        createdAt = createdAt,
                         closedAt = now,
                         docWarehouse = "",
                         syncStatus = SyncState.PENDING.name,
@@ -276,7 +278,7 @@ class DocumentRepository(
                 )
             }
         }
-        syncScheduler?.scheduleImmediate()
+        if (scheduleSync) syncScheduler?.scheduleImmediate()
     }
 
     suspend fun queueSync(docId: String, type: DocumentType) {

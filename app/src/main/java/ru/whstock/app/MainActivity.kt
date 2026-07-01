@@ -1,5 +1,9 @@
 package ru.whstock.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -61,6 +65,15 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     private var previousManagerLoggedIn: Boolean? = null
     private var usbSerialScanManager: UsbSerialScanManager? = null
     private var usbSerialConfigKey: Pair<Boolean, Int>? = null
+    private var urovoScanReceiverRegistered = false
+    private val urovoScanReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val code = intent?.getStringExtra(UROVO_BARCODE_EXTRA)?.trim().orEmpty()
+            if (code.isNotEmpty()) {
+                scannerInputBuffer.submitRaw(code)
+            }
+        }
+    }
 
     // Одно из двух будет null в зависимости от конфигурации экрана
     private val bottomNav get() = binding.bottomNavigation
@@ -604,6 +617,27 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         return super.dispatchKeyEvent(event)
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (!urovoScanReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                urovoScanReceiver,
+                IntentFilter(UROVO_SCAN_ACTION),
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            urovoScanReceiverRegistered = true
+        }
+    }
+
+    override fun onStop() {
+        if (urovoScanReceiverRegistered) {
+            unregisterReceiver(urovoScanReceiver)
+            urovoScanReceiverRegistered = false
+        }
+        super.onStop()
+    }
+
     override fun onScanDetected(code: String) {
         lifecycleScope.launch {
             if (container.settingsRepository.getSettings().enableScanSound) {
@@ -622,6 +656,11 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         usbSerialConfigKey = null
         SoundManager.release()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val UROVO_SCAN_ACTION = "android.intent.ACTION_DECODE_DATA"
+        private const val UROVO_BARCODE_EXTRA = "barcode_string"
     }
 
     /**
@@ -951,8 +990,22 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
 
         // Нажатие Enter на клавиатуре = "Войти"
         passwordInput.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) { attemptLogin(); true }
-            else false
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                attemptLogin()
+                true
+            } else {
+                false
+            }
+        }
+        passwordInput.setOnKeyListener { _, keyCode, event ->
+            val submitKey = keyCode == KeyEvent.KEYCODE_ENTER ||
+                keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (submitKey && event.action == KeyEvent.ACTION_DOWN) {
+                attemptLogin()
+                true
+            } else {
+                false
+            }
         }
 
         prepareLoginInput(dialog, passwordInput)
@@ -1018,8 +1071,19 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         cancelBtn.setOnClickListener { dialog.dismiss() }
         confirmBtn.setOnClickListener { attemptLogin() }
         passwordInput.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                attemptLogin(); true
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                attemptLogin()
+                true
+            } else {
+                false
+            }
+        }
+        passwordInput.setOnKeyListener { _, keyCode, event ->
+            val submitKey = keyCode == KeyEvent.KEYCODE_ENTER ||
+                keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (submitKey && event.action == KeyEvent.ACTION_DOWN) {
+                attemptLogin()
+                true
             } else {
                 false
             }

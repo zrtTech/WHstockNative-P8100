@@ -191,11 +191,12 @@
             android:orientation="vertical"
             android:padding="22dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:letterSpacing="0.0"
-                android:text="НАЗВАНИЕ ТОВАРА"
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:letterSpacing="0.0"
+                            android:text="НАЗВАНИЕ ТОВАРА"
                 android:textColor="@color/cream_ink_3"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -649,6 +650,8 @@
                 android:id="@+id/autoclose_text"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
                 android:text="Возврат к киоску через 15 сек"
                 android:textColor="@color/text_primary"
                 android:textStyle="bold" />

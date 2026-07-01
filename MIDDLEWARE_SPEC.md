@@ -168,6 +168,9 @@ middleware пробует articul, затем uid, затем ean13.
   "writeoffReason": "Брак",                      // только для type=WRITEOFF
   "priceType":      "Оптовая",                   // только для type=PRICE
   "currency":       "UE",                        // только для type=PRICE
+  "priceBatchKey":  "PRICE|2026-04-22|ооо «текстиль»|оптовая|ue",
+                                                   // только для type=PRICE: бизнес-ключ дневного документа
+  "upsertDailyPriceDocument": true,               // только для type=PRICE: дописать/обновить дневной документ
   "closedAt":       "2026-04-22T10:14:55.000Z",  // null если документ ещё активен
   "docWarehouse":   "Основной",                  // имя склада для всего документа
   "sentAt":         null,
@@ -224,6 +227,24 @@ middleware пробует articul, затем uid, затем ean13.
 | 200 | `{ ok: true, oneCRef: "<guid>" }` | Проведено в 1С, GUID получен |
 | 200 | `{ ok: true, oneCRef: "<guid>", message: "deduped" }` | Повтор по Idempotency-Key |
 | 200 | `{ ok: true, queued: true, message: "1С недоступна" }` | Записано в очередь middleware (без oneCRef) |
+
+#### Дневной upsert для `PRICE`
+
+Если `type=PRICE` и `data.upsertDailyPriceDocument=true`, middleware/1С обрабатывает
+документ как изменение строк единого дневного документа установки цен:
+
+- `data.priceBatchKey` обязателен. Android формирует его из даты рабочего дня,
+  организации, вида цены и валюты: `PRICE|yyyy-MM-dd|organization|priceType|currency`.
+- Если документа 1С с таким ключом ещё нет, 1С создаёт
+  `УстановкаЦенНоменклатуры`, добавляет строки, проводит документ и возвращает `oneCRef`.
+- Если документ уже есть, 1С находит его по `priceBatchKey`, при необходимости
+  отменяет проведение, добавляет новые строки или заменяет существующие строки
+  той же номенклатуры/характеристики последней ценой, снова проводит и возвращает
+  тот же `oneCRef`.
+- Операции с одним `priceBatchKey` должны выполняться последовательно на стороне
+  middleware/1С, чтобы несколько киосков не создали два документа дня.
+- `Idempotency-Key` продолжает защищать повтор одной HTTP-операции, а
+  `priceBatchKey` отвечает за выбор дневного документа.
 | 4xx | `{ ok: false, error: "<text>" }` | Ошибка валидации/маппинга |
 | 5xx | `{ ok: false, error: "<text>" }` | Ошибка 1С/middleware |
 

@@ -57,7 +57,7 @@ class QueueDialogFragment : DialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val adapter = QueueItemAdapter { item ->
-            mainViewModel.removeFromQueue(item.articul)
+            mainViewModel.removeFromQueue(item)
         }
         binding.queueList.layoutManager = LinearLayoutManager(requireContext())
         binding.queueList.adapter = adapter
