@@ -16,6 +16,16 @@ node_modules/
 
 # QA screenshots generated during emulator/manual runs
 /*.png
+/_qa_phase*/
+/logs/
+/screenshots/
+/ui-dumps/
+/_e2e*/
+/_e2e*.db
+/_flow*.db
+/_backup*/
+/_device_backup*/
+/_device_backup*
 
 # Мусор операционных систем
 .DS_Store

@@ -98,7 +98,7 @@ class KioskFragment : Fragment(), ScanConsumer {
                     keyCode == KeyEvent.KEYCODE_TAB
                 if (submitKey && event.action == KeyEvent.ACTION_DOWN) {
                     val value = inlineInput.text.toString().trim()
-                    if (value.isNotBlank()) searchScannedProduct(value)
+                    if (value.isNotBlank()) searchFromInput(value)
                     true
                 } else {
                     false
@@ -245,10 +245,7 @@ class KioskFragment : Fragment(), ScanConsumer {
         val code = rawCode.trim()
         if (code.isBlank()) return
         resetIdleTimer()
-        binding.manualSearchInput?.apply {
-            setText(code)
-            selectAll()
-        }
+        binding.manualSearchInput?.text?.clear()
         lastSearchFromBarcode = true
         viewModel.search(code)
     }

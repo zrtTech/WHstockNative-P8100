@@ -33,6 +33,7 @@ class QueueDialogFragment : DialogFragment() {
 
     private var _binding: SheetQueueBinding? = null
     private val binding get() = _binding!!
+    private var flushInFlight = false
 
     private val mainViewModel by activityViewModels<MainViewModel> { MainViewModel.factory(appContainer) }
 
@@ -69,13 +70,19 @@ class QueueDialogFragment : DialogFragment() {
                 val totalDocs = queue.sumOf {
                     ChangePreviewBuilder.build(it.baseline, it.current).totalDocsCount
                 }
-                binding.queueSummary.text = "Будет создано документов 1С: $totalDocs"
-                binding.queueSendAll.isEnabled = queue.isNotEmpty()
-                binding.queueClear.isEnabled = queue.isNotEmpty()
-                if (queue.isEmpty()) {
-                    binding.queueSendAll.text = "Очередь пуста"
-                } else {
-                    binding.queueSendAll.text = "Синхронизировать всё (${queue.size})"
+                binding.queueSummary.text = when {
+                    flushInFlight -> "Отправляем правки в 1С. Если сеть пропадёт, очередь останется для повтора."
+                    queue.isEmpty() -> "Все локальные правки отправлены или очередь ещё не создана."
+                    else -> "Готово к отправке: $totalDocs документов 1С. При ошибке данные останутся локально."
+                }
+                binding.queueSendAll.isEnabled = queue.isNotEmpty() && !flushInFlight
+                binding.queueClear.isEnabled = queue.isNotEmpty() && !flushInFlight
+                if (!flushInFlight) {
+                    if (queue.isEmpty()) {
+                        binding.queueSendAll.text = "Очередь пуста"
+                    } else {
+                        binding.queueSendAll.text = "Синхронизировать всё (${queue.size})"
+                    }
                 }
             }
         }
@@ -107,18 +114,28 @@ class QueueDialogFragment : DialogFragment() {
     }
 
     private fun startFlush() {
+        flushInFlight = true
         binding.queueSendAll.isEnabled = false
         binding.queueClear.isEnabled = false
         binding.queueSendAll.text = "Отправка..."
+        binding.queueSummary.text = "Отправляем в 1С. Не закрывайте приложение до завершения."
         viewLifecycleOwner.lifecycleScope.launch {
             // Идемпотентная отправка: удаление успешных и счётчик сессии — внутри flushPendingQueue.
             val (success, failed) = mainViewModel.flushPendingQueue()
+            flushInFlight = false
             android.widget.Toast.makeText(
                 requireContext(),
                 "Отправлено: $success" + if (failed > 0) ", ошибок: $failed" else "",
                 android.widget.Toast.LENGTH_LONG
             ).show()
-            if (failed == 0) dismiss()
+            if (failed == 0) {
+                dismiss()
+            } else {
+                binding.queueSendAll.isEnabled = true
+                binding.queueClear.isEnabled = true
+                binding.queueSendAll.text = "Повторить отправку"
+                binding.queueSummary.text = "Не отправлено: $failed. Данные сохранены локально, можно повторить."
+            }
         }
     }
 

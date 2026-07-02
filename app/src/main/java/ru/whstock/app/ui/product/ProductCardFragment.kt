@@ -534,6 +534,24 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     private fun showAccountingRateDialog() {
         if (!isManagerMode()) return
         val currency = currentSettings.oneCAccountingCurrency.ifBlank { "UE" }
+        val container = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20.dp(), 4.dp(), 20.dp(), 8.dp())
+        }
+        val note = TextView(requireContext()).apply {
+            text = "Ручной курс действует только на этом планшете. Чтобы снова взять курс из 1С, нажмите обновление в карточке."
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.on_primary_container))
+            setBackgroundResource(R.drawable.bg_dialog_note)
+            textSize = 13f
+            setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
+        }
+        val label = TextView(requireContext()).apply {
+            text = "РУБЛЕЙ ЗА 1 $currency"
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary))
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 16.dp(), 0, 0)
+        }
         val input = EditText(requireContext()).apply {
             hint = "Рублей за 1 $currency"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -548,11 +566,13 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             setSelectAllOnFocus(true)
             setText(if (currentSettings.rubPerAccountingUnit > 0.0) formatRate(currentSettings.rubPerAccountingUnit) else "")
         }
+        container.addView(note)
+        container.addView(label)
+        container.addView(input)
 
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Курс $currency")
-            .setMessage("Используется для пересчёта цены в $currency и ₽ в режиме менеджера.")
-            .setView(input)
+            .setView(container)
             .setPositiveButton("Сохранить", null)
             .setNegativeButton("Отмена", null)
             .create()
@@ -716,7 +736,9 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                 return
             }
             val priceDialogBinding = DialogPriceEditBinding.inflate(layoutInflater)
-            priceDialogBinding.rateLabel.text = "Курс: $rate ₽ / у.е."
+            val currency = currentSettings.oneCAccountingCurrency.ifBlank { "UE" }
+            val rateSource = if (currentSettings.rubPerAccountingUnitFromOneC) "из 1С" else "ручной"
+            priceDialogBinding.rateLabel.text = "Курс $rateSource: ${formatRate(rate)} ₽ / $currency"
 
             val currentUe = product.priceUe
             val currentRub = product.priceRub
