@@ -196,6 +196,19 @@ class MainViewModel(val container: AppContainer) : ViewModel() {
         viewModelScope.launch { enqueueEdit(baseline, current) }
     }
 
+    /**
+     * Сохраняет правку локально, сразу готовит документы/outbox и будит WorkManager.
+     * Если сети нет, outbox останется в Room и будет отправлен следующей попыткой.
+     */
+    suspend fun enqueueEditAndScheduleSync(baseline: Product, current: Product): PendingProductEdit {
+        val edit = enqueueEdit(baseline, current)
+        val prepared = container.productEditCoordinator.prepare(edit)
+        container.syncScheduler.scheduleImmediate()
+        _pendingQueue.value = _pendingQueue.value
+            .filterNot { it.editId == prepared.editId } + prepared
+        return prepared
+    }
+
     fun removeFromQueue(edit: PendingProductEdit) {
         _pendingQueue.value = _pendingQueue.value
             .filterNot { it.editId == edit.editId }

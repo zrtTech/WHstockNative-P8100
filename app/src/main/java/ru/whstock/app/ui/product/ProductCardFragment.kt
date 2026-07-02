@@ -1420,7 +1420,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         val product = mainViewModel.currentProduct.value ?: return false
         val baseline = mainViewModel.currentProductBaseline.value ?: return false
         if (ChangePreviewBuilder.build(baseline, product).isEmpty) return false
-        mainViewModel.enqueueEdit(baseline, product)
+        mainViewModel.enqueueEditAndScheduleSync(baseline, product)
         val saved = product.copy(pendingPhotoBase64 = null)
         mainViewModel.markCurrentProductSynced(saved)
         mainViewModel.incrementSessionEdits()
