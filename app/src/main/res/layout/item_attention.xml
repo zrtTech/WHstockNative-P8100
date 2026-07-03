@@ -16,15 +16,10 @@
 
         <TextView
             android:id="@+id/type_label"
+            style="@style/Text.Caps"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:letterSpacing="0.0"
-            android:textAllCaps="true"
-            android:textColor="@color/text_secondary"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:fontFamily="sans-serif-medium" />
+            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/attempts_badge"
@@ -42,22 +37,19 @@
 
     <TextView
         android:id="@+id/title"
+        style="@style/Text.Title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="@color/text_primary"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+        android:maxLines="1" />
 
     <TextView
         android:id="@+id/last_attempt"
+        style="@style/Text.BodySecondary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:textColor="@color/text_secondary"
-        android:textSize="12sp" />
+        android:layout_marginTop="6dp" />
 
     <TextView
         android:id="@+id/error_text"
@@ -76,22 +68,19 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/open_button"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Button.Outlined"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginEnd="10dp"
             android:layout_weight="1"
-            android:minHeight="48dp"
-            android:text="Открыть"
-            app:cornerRadius="14dp" />
+            android:text="Открыть" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/retry_button"
+            style="@style/Button.Filled"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:minHeight="48dp"
-            android:text="Повторить"
-            app:cornerRadius="14dp" />
+            android:text="Повторить" />
     </LinearLayout>
 </LinearLayout>

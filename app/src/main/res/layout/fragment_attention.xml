@@ -8,11 +8,9 @@
     android:padding="20dp">
 
     <com.google.android.material.card.MaterialCardView
+        style="@style/Card.StatusDanger"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:cardBackgroundColor="@color/danger_container"
-        app:cardCornerRadius="24dp"
-        app:cardElevation="0dp">
+        android:layout_height="wrap_content">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -21,33 +19,25 @@
             android:padding="22dp">
 
             <TextView
+                style="@style/Text.Caps"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:letterSpacing="0.0"
                 android:text="ВНИМАНИЕ"
-                android:textAllCaps="true"
-                android:textColor="@color/danger"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:fontFamily="sans-serif-medium" />
+                android:textColor="@color/danger" />
 
             <TextView
+                style="@style/Text.Headline"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Документы, не ушедшие в 1С"
-                android:textColor="@color/text_primary"
-                android:textSize="24sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.0" />
+                android:text="Документы, не ушедшие в 1С" />
 
             <TextView
                 android:id="@+id/summary_text"
+                style="@style/Text.BodySecondary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
+                android:layout_marginTop="8dp" />
 
             <TextView
                 android:layout_width="match_parent"
@@ -60,12 +50,11 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/retry_all_button"
+                style="@style/Button.Filled"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:minHeight="48dp"
                 android:text="Повторить все доступные"
-                app:cornerRadius="14dp"
                 app:icon="@drawable/ic_upload"
                 app:iconGravity="textStart" />
         </LinearLayout>

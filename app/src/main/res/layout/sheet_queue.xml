@@ -10,22 +10,17 @@
 
     <TextView
         android:id="@+id/queue_title"
+        style="@style/Text.Headline"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="@color/text_primary"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.0"
-        android:fontFamily="sans-serif"
         tools:text="Очередь правок (5)" />
 
     <TextView
         android:id="@+id/queue_summary"
+        style="@style/Text.BodySecondary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:textColor="@color/text_secondary"
-        android:textSize="14sp" />
+        android:layout_marginTop="6dp" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/queue_list"
@@ -37,26 +32,19 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/queue_send_all"
+        style="@style/Button.Hero"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:minHeight="60dp"
         android:text="Синхронизировать всё"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        app:cornerRadius="18dp"
         app:icon="@drawable/ic_upload"
         app:iconGravity="textStart" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/queue_clear"
-        style="@style/Widget.Material3.Button.OutlinedButton"
+        style="@style/Button.DangerOutlined"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:minHeight="48dp"
-        android:text="Очистить очередь"
-        android:textColor="@color/danger"
-        app:strokeColor="@color/danger_container"
-        app:cornerRadius="14dp" />
+        android:text="Очистить очередь" />
 </LinearLayout>

@@ -69,6 +69,21 @@
         <item name="cardBackgroundColor">@color/surface_card</item>
     </style>
 
+    <style name="Card.StatusWarning" parent="Card.Surface">
+        <item name="cardBackgroundColor">@color/warning_surface</item>
+        <item name="cardCornerRadius">@dimen/radius_lg</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeColor">@color/divider</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="Card.StatusDanger" parent="Card.Surface">
+        <item name="cardBackgroundColor">@color/danger_container</item>
+        <item name="cardCornerRadius">@dimen/radius_lg</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+
     <!-- ════════ КНОПКИ ════════ -->
     <style name="Button.Filled" parent="Widget.Material3.Button">
         <item name="android:minHeight">@dimen/touch_min</item>
@@ -91,6 +106,12 @@
         <item name="cornerRadius">@dimen/radius_md</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="strokeColor">@color/outline</item>
+    </style>
+
+    <style name="Button.DangerOutlined" parent="Button.Outlined">
+        <item name="strokeColor">@color/danger_container</item>
+        <item name="android:textColor">@color/danger</item>
+        <item name="iconTint">@color/danger</item>
     </style>
 
     <style name="Button.Text" parent="Widget.Material3.Button.TextButton">
