@@ -27,7 +27,7 @@ class WarehouseApplication : Application() {
         appContainer = AppContainer(this)
         installGlobalCrashLogger()
         installLifecycleLogger()
-        scheduleOutboxWorker()
+        appScope.launch { scheduleOutboxWorker() }
     }
 
     private fun installGlobalCrashLogger() {

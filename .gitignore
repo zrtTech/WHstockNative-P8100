@@ -17,6 +17,7 @@ node_modules/
 # QA screenshots generated during emulator/manual runs
 /*.png
 /_qa_phase*/
+/_perf*/
 /logs/
 /screenshots/
 /ui-dumps/
