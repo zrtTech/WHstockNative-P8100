@@ -64,14 +64,15 @@ class AttentionAdapter(
             val detailLines = buildList {
                 val source = sourceLabel(row.errorSource)
                 val code = row.errorCode.ifBlank { if (row.isExhausted) "MAX_ATTEMPTS" else "" }
+                add(recoveryTitle(row))
+                add(recoveryAction(row))
+                row.lastError?.takeIf { it.isNotBlank() }?.let { add("Причина: $it") }
+                row.errorDetails.takeIf { it.isNotBlank() && it != row.lastError }?.let { add("Детали: $it") }
                 if (source.isNotBlank() || code.isNotBlank()) {
-                    add(listOf(source, code).filter { it.isNotBlank() }.joinToString(" • "))
+                    add("Источник: ${listOf(source, code).filter { it.isNotBlank() }.joinToString(" • ")}")
                 }
-                row.lastError?.takeIf { it.isNotBlank() }?.let { add(it) }
-                row.errorDetails.takeIf { it.isNotBlank() && it != row.lastError }?.let { add(it) }
-                row.correlationId.takeIf { it.isNotBlank() }?.let { add("correlationId: $it") }
-                row.idempotencyKey.takeIf { it.isNotBlank() }?.let { add("idempotencyKey: $it") }
-                if (!row.retryable) add("Повтор отключён: исправьте данные документа.")
+                row.correlationId.takeIf { it.isNotBlank() }?.let { add("Для поддержки: correlationId $it") }
+                if (!row.retryable) add("Повтор отключён до исправления документа.")
             }
             binding.errorText.isVisible = detailLines.isNotEmpty()
             binding.errorText.text = detailLines.joinToString("\n")
@@ -90,6 +91,25 @@ class AttentionAdapter(
             "PRINT" -> "Печать"
             "UNKNOWN" -> "Неизвестно"
             else -> raw
+        }
+
+        private fun recoveryTitle(row: AttentionRow): String = when {
+            row.errorSource == "NETWORK" -> "Нет связи с сервером или 1С."
+            row.errorSource == "VALIDATION" -> "В документе не хватает данных."
+            row.errorSource == "ONE_C" -> "1С не приняла документ."
+            row.errorSource == "MIDDLEWARE" -> "Middleware не завершил отправку."
+            row.isExhausted -> "Автоповторы закончились."
+            else -> "Документ не отправлен."
+        }
+
+        private fun recoveryAction(row: AttentionRow): String = when {
+            !row.retryable -> "Откройте документ, исправьте поля и повторите отправку."
+            row.errorSource == "NETWORK" -> "Проверьте Wi-Fi/сервер и нажмите «Повторить»."
+            row.errorSource == "VALIDATION" -> "Откройте документ и заполните обязательные поля."
+            row.errorSource == "ONE_C" -> "Проверьте справочники/права в 1С, затем повторите."
+            row.errorSource == "MIDDLEWARE" -> "Проверьте middleware и нажмите «Повторить»."
+            row.isExhausted -> "Нажмите «Повторить», чтобы снова включить отправку."
+            else -> "Нажмите «Повторить» или откройте документ для проверки."
         }
     }
 }

@@ -49,12 +49,19 @@ class AttentionFragment : Fragment() {
         )
         binding.list.layoutManager = LinearLayoutManager(requireContext())
         binding.list.adapter = adapter
+        binding.retryAllButton.setOnClickListener { viewModel.retryAll() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.rows.collect { rows ->
                 adapter.submitList(rows)
                 binding.emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-                binding.summaryText.text = "Документов в очереди: ${rows.size}"
+                val retryable = rows.count { it.retryable }
+                binding.summaryText.text = if (rows.isEmpty()) {
+                    "Очередь ошибок пуста"
+                } else {
+                    "Требуют внимания: ${rows.size}. Можно повторить сейчас: $retryable."
+                }
+                binding.retryAllButton.isEnabled = retryable > 0
             }
         }
 

@@ -566,7 +566,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         val attentionCount = viewModel.attentionCount.value
         menu.findItem(R.id.action_attention)?.apply {
             isVisible = showOverflow && attentionCount > 0
-            title = "⚠ Требуют внимания ($attentionCount)"
+            title = "Требуют внимания ($attentionCount)"
         }
         return super.onPrepareOptionsMenu(menu)
     }
@@ -679,7 +679,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
 
     fun openKiosk(flowReason: String = "explicit") {
         container.logAppFlow("open_kiosk reason=$flowReason")
-        supportFragmentManager.commit {
+        supportFragmentManager.commit(allowStateLoss = supportFragmentManager.isStateSaved) {
             replace(R.id.fragment_container, KioskFragment())
         }
         setNavVisible(false)
