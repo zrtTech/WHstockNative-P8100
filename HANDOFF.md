@@ -19,6 +19,12 @@
   - Middleware validates the key and serializes same-batch PRICE posts in-process.
   - `MIDDLEWARE_SPEC.md` documents the required 1C behavior.
 - Added/updated unit tests for sync payloads, grouping, price snapshots, scanner helpers, pending edit storage, and product edit coordination.
+- Added current Android interaction map: `WHSTOCK_INTERACTION_MAP.md`.
+- Current UX goal progress:
+  - Phase 1: kiosk scan/search cleanup and dialog/status polish committed.
+  - Phase 2: autosave/outbox sync and recovery guidance committed.
+  - Phase 3: shared design token pass started for manager status surfaces.
+  - Remaining: align more screens, run full Android QA matrix, then performance pass.
 
 ## Important files
 
@@ -57,7 +63,8 @@ Install and launch on a connected tablet:
 1. Unzip the transfer archive.
 2. Open the unzipped project folder in Codex or Android Studio.
 3. Ask Codex: `Прочитай HANDOFF.md и продолжи работу с проектом.`
-4. Run `.\gradlew.bat :app:assembleDebug` to confirm the Android build.
+4. For the active UX goal, also ask Codex to read `WHSTOCK_INTERACTION_MAP.md`.
+5. Run `.\gradlew.bat :app:assembleDebug` to confirm the Android build.
 
 ## Notes
 
