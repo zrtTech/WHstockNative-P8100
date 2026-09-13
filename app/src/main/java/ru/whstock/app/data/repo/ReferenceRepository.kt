@@ -1,5 +1,8 @@
 package ru.whstock.app.data.repo
 
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonParser
 import ru.whstock.app.core.common.WarehouseNames
 import ru.whstock.app.data.api.StatsResponse
 import ru.whstock.app.domain.model.ServerPrinter
@@ -33,15 +36,15 @@ class ReferenceRepository(
         warehouses
     }.onFailure { logRepository.log("warehouses: ${it.message}") }
 
-    suspend fun syncCells(): Result<List<String>> = runCatching {
+    suspend fun syncCells(warehouse: String? = null): Result<List<String>> = runCatching {
         val settings = settingsRepository.getSettings()
         if (settings.developerOfflineMode || settings.kioskDemoMode) {
             return@runCatching settings.knownCells
         }
         val api = apiFactory.apiOrNull() ?: error("URL сервера не настроен")
-        val response = api.cells()
+        val response = api.cells(warehouse?.takeIf { it.isNotBlank() })
         require(response.isSuccessful) { "HTTP ${response.code()}" }
-        val cells = response.body().orEmpty().map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().sorted()
+        val cells = response.body()?.useAndParseCells() ?: emptyList()
         settingsRepository.update { it.copy(knownCells = cells) }
         cells
     }.onFailure { logRepository.log("cells: ${it.message}") }
@@ -110,8 +113,40 @@ class ReferenceRepository(
         ) return
         settingsRepository.update { current ->
             OneCReferenceSettingsApplier.apply(current, refs)
+    }
+}
+
+private fun okhttp3.ResponseBody.useAndParseCells(): List<String> {
+    use { body ->
+        val raw = body.string().trim()
+        if (raw.isBlank()) return emptyList()
+        val json = JsonParser.parseString(raw)
+        return when {
+            json.isJsonArray -> json.asJsonArray.mapNotNull { it.cellLabel() }.normalizeCells()
+            json.isJsonObject && json.asJsonObject.has("cells") -> json.asJsonObject["cells"]
+                ?.takeIf { it.isJsonArray }
+                ?.asJsonArray
+                ?.mapNotNull { it.cellLabel() }
+                .orEmpty()
+                .normalizeCells()
+            else -> emptyList()
         }
     }
+}
+
+private fun JsonElement.cellLabel(): String? = when {
+    isJsonPrimitive -> asString
+    isJsonObject -> {
+        val obj = asJsonObject
+        sequenceOf("name", "cell", "ref", "title")
+            .mapNotNull { key -> obj.get(key)?.takeIf { !it.isJsonNull }?.takeIf { it.isJsonPrimitive }?.asString }
+            .firstOrNull()
+    }
+    else -> null
+}
+
+private fun List<String>.normalizeCells(): List<String> =
+    map { it.trim().uppercase() }.filter { it.isNotBlank() }.distinct().sorted()
 
     suspend fun triggerServerSync(): Result<String> = runCatching {
         val api = apiFactory.apiOrNull() ?: error("URL сервера не настроен")

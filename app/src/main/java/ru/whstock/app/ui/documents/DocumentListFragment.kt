@@ -13,6 +13,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import ru.whstock.app.R
 import ru.whstock.app.databinding.DialogCreateDocumentBinding
@@ -39,6 +40,7 @@ import ru.whstock.app.domain.model.WarehouseDocument
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.adapter.DocumentAdapter
 import ru.whstock.app.ui.appContainer
+import ru.whstock.app.ui.keyboard.bindContextKeyboard
 
 class DocumentListFragment : Fragment(), ScanConsumer {
     private var _binding: FragmentDocumentListBinding? = null
@@ -83,6 +85,8 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         binding.createButton.setSafeOnClickListener { showCreateDocumentDialog() }
         binding.managerSearchButton.setSafeOnClickListener { showManagerProductSearchDialog() }
         binding.sendAllButton.setSafeOnClickListener { sendAllDocuments() }
+        binding.attentionBanner?.setSafeOnClickListener { (requireActivity() as MainActivity).openAttention() }
+        binding.listLoading?.isVisible = true
 
         // Delegate search to ViewModel — filtering runs off main thread via flowOn(Dispatchers.Default)
         binding.searchInput.doAfterTextChanged { text ->
@@ -90,11 +94,21 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         }
 
         // Single collector — ViewModel emits pre-filtered list
+        var firstEmission = true
         viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.documents.collect { docs -> renderDocuments(docs) }
+            viewModel.documents.collect { docs ->
+                if (firstEmission) {
+                    binding.listLoading?.isVisible = false
+                    firstEmission = false
+                }
+                renderDocuments(docs)
+            }
         }
         viewLifecycleOwner.lifecycleScope.launch {
             mainViewModel.outboxCount.collect { count -> renderSendAllButton(count) }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            mainViewModel.attentionCount.collect { count -> renderAttentionBanner(count) }
         }
     }
 
@@ -179,6 +193,16 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         binding.sendAllButton.text = if (outboxCount > 0) "Отправить всё ($outboxCount)" else "Отправить всё"
     }
 
+    private fun renderAttentionBanner(attentionCount: Int) {
+        if (_binding == null) return
+        binding.attentionBanner?.isVisible = attentionCount > 0
+        binding.attentionBannerText?.text = if (attentionCount == 1) {
+            "Не ушёл в 1С: 1 документ"
+        } else {
+            "Не ушли в 1С: $attentionCount документов"
+        }
+    }
+
     private fun sendAllDocuments() {
         val outboxCount = mainViewModel.outboxCount.value
         if (outboxCount <= 0) {
@@ -187,8 +211,10 @@ class DocumentListFragment : Fragment(), ScanConsumer {
         }
         binding.sendAllButton.isEnabled = false
         binding.sendAllButton.text = "Отправка..."
+        binding.listLoading?.isVisible = true
         mainViewModel.flushOutbox { result ->
             if (_binding == null) return@flushOutbox
+            binding.listLoading?.isVisible = false
             val message = result.fold(
                 onSuccess = { (sent, errors) ->
                     when {
@@ -258,6 +284,7 @@ class DocumentListFragment : Fragment(), ScanConsumer {
             .setNegativeButton("Отмена", null)
             .show()
         createDocumentDialog = dialog
+        bindContextKeyboard(dialog.window?.decorView)
         dialog.setOnDismissListener { createDocumentDialog = null }
 
         // Открываем клавиатуру сразу — поле уже выделено
@@ -339,9 +366,12 @@ class DocumentListFragment : Fragment(), ScanConsumer {
             managerSearchInFlight = false
         }
         dialog.show()
+        bindContextKeyboard(dialog.window?.decorView)
     }
 
     override fun onDestroyView() {
+        createDocumentDialog?.dismiss()
+        managerSearchDialog?.dismiss()
         _binding = null
         super.onDestroyView()
     }

@@ -1,6 +1,7 @@
 package ru.whstock.app.ui.settings
 
 import android.os.Bundle
+import android.content.res.ColorStateList
 import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
@@ -8,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.Toast
 import androidx.core.view.isVisible
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -15,6 +17,7 @@ import kotlinx.coroutines.launch
 import ru.whstock.app.core.common.setSafeOnClickListener
 import ru.whstock.app.databinding.FragmentSettingsConnectionBinding
 import ru.whstock.app.domain.model.AppSettings
+import ru.whstock.app.ui.keyboard.bindContextKeyboard
 
 /** Категория «Подключение и 1С»: сервер, доступ, реквизиты 1С УНФ. */
 class ConnectionSettingsFragment : BaseSettingsCategoryFragment() {
@@ -28,6 +31,7 @@ class ConnectionSettingsFragment : BaseSettingsCategoryFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         setupExpander(binding.advancedHeader, binding.advancedContent, binding.advancedChevron)
+        setupSectionTabs()
 
         binding.saveButton.setSafeOnClickListener { save() }
         binding.testConnectionButton.setSafeOnClickListener { viewModel.testConnection() }
@@ -40,6 +44,27 @@ class ConnectionSettingsFragment : BaseSettingsCategoryFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.busyAction.collect { renderBusy(it) }
         }
+    }
+
+    private fun setupSectionTabs() {
+        val buttons = listOf(binding.connectionServerTab, binding.connectionOnecTab, binding.connectionAccessTab)
+        val panels = listOf(binding.connectionServerPanel, binding.connectionOnecPanel, binding.connectionAccessPanel)
+        val selectedColor = ContextCompat.getColor(requireContext(), ru.whstock.app.R.color.primary)
+        val selectedText = ContextCompat.getColor(requireContext(), ru.whstock.app.R.color.on_primary)
+        val normalColor = ContextCompat.getColor(requireContext(), ru.whstock.app.R.color.surface)
+        val normalText = ContextCompat.getColor(requireContext(), ru.whstock.app.R.color.primary)
+
+        fun select(index: Int) {
+            panels.forEachIndexed { panelIndex, panel -> panel.isVisible = panelIndex == index }
+            buttons.forEachIndexed { buttonIndex, button ->
+                val selected = buttonIndex == index
+                button.backgroundTintList = ColorStateList.valueOf(if (selected) selectedColor else normalColor)
+                button.setTextColor(if (selected) selectedText else normalText)
+                button.isSelected = selected
+            }
+        }
+        buttons.forEachIndexed { index, button -> button.setSafeOnClickListener { select(index) } }
+        select(0)
     }
 
     private fun bind(settings: AppSettings) = with(binding) {
@@ -111,7 +136,7 @@ class ConnectionSettingsFragment : BaseSettingsCategoryFragment() {
             hint = "Новый пароль"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        MaterialAlertDialogBuilder(requireContext())
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Сменить пароль менеджера")
             .setView(input)
             .setPositiveButton("Сохранить") { _, _ ->
@@ -120,6 +145,7 @@ class ConnectionSettingsFragment : BaseSettingsCategoryFragment() {
             }
             .setNegativeButton("Отмена", null)
             .show()
+        bindContextKeyboard(dialog.window?.decorView)
     }
 
     override fun onDestroyView() {

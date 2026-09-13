@@ -73,7 +73,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/picker_cancel"
-            style="@style/Widget.Material3.Button.TextButton"
+            style="@style/Button.Text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="48dp"
@@ -82,13 +82,13 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/picker_confirm"
+            style="@style/Button.Filled"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:minHeight="48dp"
             android:minWidth="120dp"
-            android:text="Выбрать"
-            app:cornerRadius="14dp" />
+            android:text="Выбрать" />
     </LinearLayout>
 </LinearLayout>
 

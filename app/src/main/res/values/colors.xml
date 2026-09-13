@@ -34,8 +34,8 @@
     <!-- ─── Текст ─── -->
     <color name="text_primary">#1F1A12</color>
     <color name="text_secondary">#56503F</color>
-    <color name="text_tertiary">#7E7660</color>
-    <color name="text_hint">#9C9379</color>
+    <color name="text_tertiary">#756D58</color>
+    <color name="text_hint">#756D58</color>
     <color name="text_disabled">#C4BBA1</color>
 
     <!-- ─── Линии и разделители ─── -->
@@ -89,10 +89,6 @@
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
 
-    <!-- Выбранное состояние (StockRowAdapter, списки) -->
-    <color name="selected_surface">#1A3B4DAE</color>
-    <color name="selected_text">#1B2570</color>
-
     <!-- Карточка менеджера -->
     <color name="manager_surface">#EEE7D7</color>
 
@@ -106,12 +102,7 @@
     <color name="warning_surface">#FBE3CB</color>
 
     <!-- Дополнительные kiosk-цвета из старого кода -->
-    <color name="kiosk_stroke_soft">#336B7AD0</color>
     <color name="kiosk_text_muted">#D9CDB6</color>
-    <color name="kiosk_text_login">#5B6CD6</color>
-
-    <!-- Дополнительные cream из старого кода -->
-    <color name="cream_bg_alt">#EBE2CE</color>
 
     <!-- Derived tokens for legacy widgets being aligned to Cream Modern -->
     <color name="on_primary_subtle">#CCE8F4FF</color>

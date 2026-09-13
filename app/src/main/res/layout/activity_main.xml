@@ -44,7 +44,7 @@
         app:itemIconTint="@color/bottom_nav_tint"
         app:itemTextColor="@color/bottom_nav_tint"
         app:itemRippleColor="@color/primary_container"
-        app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
+        app:itemActiveIndicatorStyle="@style/Widget.WHstock.BottomNav.ActiveIndicator"
         app:menu="@menu/menu_bottom_nav"
         app:labelVisibilityMode="labeled" />
 

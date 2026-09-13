@@ -25,7 +25,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/close_button"
-                style="@style/Widget.Material3.Button"
+                style="@style/Button.Filled"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="КИОСК"
@@ -35,10 +35,7 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:paddingTop="10dp"
-                android:paddingBottom="10dp"
-                android:textColor="@color/on_primary"
-                app:cornerRadius="10dp"
-                app:backgroundTint="@color/primary" />
+                android:paddingBottom="10dp" />
 
             <Space
                 android:layout_width="0dp"
@@ -57,7 +54,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/queue_button"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Button.Outlined"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
@@ -132,7 +129,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/accounting_rate_refresh_button"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/Button.Outlined"
                     android:layout_width="44dp"
                     android:layout_height="44dp"
                     android:layout_marginStart="8dp"
@@ -153,7 +150,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/manager_search_button"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Button.Outlined"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
@@ -165,7 +162,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/manager_button"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Button.Outlined"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="МЕНЕДЖЕР"
@@ -177,7 +174,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/exit_customer_manager_button"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Button.Outlined"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
@@ -194,12 +191,12 @@
             android:orientation="vertical"
             android:padding="18dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:letterSpacing="0.0"
-                            android:text="НАЗВАНИЕ ТОВАРА"
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:letterSpacing="0.0"
+                android:text="НАЗВАНИЕ ТОВАРА"
                 android:textColor="@color/cream_ink_3"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -631,7 +628,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/print_hanger_button"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Button.Outlined"
                 android:layout_width="0dp"
                 android:layout_height="56dp"
                 android:layout_marginStart="6dp"
@@ -672,7 +669,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/keep_open_button"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Button.Outlined"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
@@ -692,28 +689,27 @@
 
             <TextView
                 android:id="@+id/manager_state_title"
+                style="@style/Text.Body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/manager_state_text"
+                style="@style/Text.BodySecondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:textColor="@color/cream_ink_2"
-                android:textSize="12sp" />
+                android:textColor="@color/cream_ink_2" />
 
             <TextView
                 android:id="@+id/pending_changes_text"
+                style="@style/Text.Body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:text="Изменения ещё не отправлены в 1С"
                 android:textColor="@color/danger"
-                android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -732,7 +728,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/edit_button"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Button.Outlined"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -778,6 +774,7 @@
                     android:layout_marginStart="8dp"
                     android:text=""
                     android:background="@drawable/ic_chevron_down"
+                    android:contentDescription="Развернуть фото"
                     android:textColor="@color/cream_ink_3"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -801,8 +798,9 @@
                 android:orientation="horizontal"
                 android:visibility="gone">
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/photo_prev_button"
+                    style="@style/Button.Text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Назад" />
@@ -815,8 +813,9 @@
                     android:gravity="center"
                     android:textColor="@color/cream_ink_2" />
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/photo_next_button"
+                    style="@style/Button.Text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Вперёд" />
@@ -830,16 +829,18 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/photo_camera_button"
+                    style="@style/Button.Outlined"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Камера"
                     android:visibility="gone" />
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/photo_file_button"
+                    style="@style/Button.Outlined"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
@@ -847,8 +848,9 @@
                     android:text="Файл"
                     android:visibility="gone" />
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/clear_photo_button"
+                    style="@style/Button.DangerOutlined"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"

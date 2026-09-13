@@ -15,8 +15,8 @@
         android:background="@drawable/bg_dialog_header"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingTop="32dp"
-        android:paddingBottom="28dp">
+        android:paddingTop="28dp"
+        android:paddingBottom="24dp">
 
         <FrameLayout
             android:layout_width="72dp"
@@ -34,7 +34,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
             android:text="Вход для персонала"
             android:textColor="@color/on_primary"
             android:textSize="22sp"
@@ -58,12 +58,12 @@
         android:orientation="vertical"
         android:paddingStart="24dp"
         android:paddingEnd="24dp"
-        android:paddingTop="28dp"
+        android:paddingTop="24dp"
         android:paddingBottom="8dp">
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/password_layout"
-            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            style="@style/EditText.Outlined"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="Пароль"
@@ -83,6 +83,8 @@
                 android:id="@+id/password_input"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
                 android:imeOptions="actionDone"
                 android:inputType="textPassword"
                 android:singleLine="true"
@@ -106,14 +108,14 @@
         android:layout_height="wrap_content"
         android:gravity="end"
         android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
         android:paddingBottom="20dp"
         android:paddingTop="8dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/login_cancel_button"
-            style="@style/Widget.Material3.Button.TextButton"
+            style="@style/Button.Text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="48dp"
@@ -122,12 +124,12 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/login_confirm_button"
+            style="@style/Button.Filled"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:minHeight="48dp"
             android:minWidth="100dp"
-            android:text="Войти"
-            app:cornerRadius="14dp" />
+            android:text="Войти" />
     </LinearLayout>
 </LinearLayout>

@@ -1,6 +1,7 @@
 const fs   = require('fs');
 const path = require('path');
 const net  = require('net');
+const crypto = require('crypto');
 const express = require('express');
 const cron    = require('node-cron');
 const { getProduct, updateProductCache, addPendingChange, upsertProduct, getStats } = require('./db');
@@ -212,7 +213,9 @@ app.get('/product', async (req, res) => {
 app.post('/update-product', (req, res) => {
   const p = req.body;
   if (!p || !p.articul) return res.status(400).json({ error: 'Нужен articul' });
-  const key = req.headers['idempotency-key'] || `update-product:${p.articul}:${Date.now()}`;
+  const normalized = JSON.stringify(p, Object.keys(p).sort());
+  const digest = crypto.createHash('sha1').update(normalized).digest('hex').slice(0, 16);
+  const key = req.headers['idempotency-key'] || `update-product:${String(p.articul).trim().toLowerCase()}:${digest}`;
   updateProductCache(p);
   addPendingChange('update-product', p, key);
   console.log(`[queue] update-product: артикул ${p.articul}`);
@@ -502,25 +505,27 @@ app.get('/warehouses', async (req, res) => {
       const data = await r.json();
       return res.json(data);
     }
-    res.json(['Магазин', 'Склад', 'Розница']);
+    res.status(503).json({ error: `1С вернула HTTP ${r.status}` });
   } catch (e) {
     console.error('[warehouses] Ошибка:', e.message);
-    res.json(['Магазин', 'Склад', 'Розница']);
+    res.status(503).json({ error: '1С недоступна' });
   }
 });
 
 // GET /cells — список ячеек из 1С
 app.get('/cells', async (req, res) => {
   try {
-    const r = await fetch1C('/hs/sklad/cells');
+    const warehouse = String(req.query.warehouse || '').trim();
+    const query = warehouse ? `?warehouse=${encodeURIComponent(warehouse)}` : '';
+    const r = await fetch1C(`/hs/sklad/cells${query}`);
     if (r.ok) {
       const data = await r.json();
       return res.json(data);
     }
-    res.json([]);
+    res.status(503).json({ error: `1С вернула HTTP ${r.status}` });
   } catch (e) {
     console.error('[cells] Ошибка:', e.message);
-    res.json([]);
+    res.status(503).json({ error: '1С недоступна' });
   }
 });
 
@@ -536,6 +541,17 @@ app.get('/printers', (req, res) => {
 // POST /print-label — печать клиентской или складской этикетки (ZPL → Zebra TCP)
 app.post('/print-label', async (req, res) => {
   try {
+    const articul = String(req.body?.articul || '').trim();
+    if (!articul) {
+      return printError({
+        req,
+        res,
+        httpStatus: 400,
+        code: 'PRINT_ARTICUL_REQUIRED',
+        message: 'Нужен articul',
+      });
+    }
+
     const labelType    = req.body.labelType === 'warehouse' ? 'warehouse' : 'client';
     const templateFile = path.join(TEMPLATES_DIR, `${labelType}-label.zpl`);
 
@@ -552,12 +568,12 @@ app.post('/print-label', async (req, res) => {
     const tpl = fs.readFileSync(templateFile, 'utf8');
     const zpl = applyTemplate(tpl, {
       BRAND:        req.body.brand        || '',
-      ARTICUL:      req.body.articul      || '',
+      ARTICUL:      articul,
       COMPOSITION:  req.body.composition  || '',
       WIDTH:        req.body.width        || '',
       DENSITY:      req.body.density      || '',
       PRICE:        Number(req.body.priceRub || 0).toFixed(2),
-      EAN13:        req.body.ean13        || req.body.articul || '',
+      EAN13:        req.body.ean13        || articul,
       CHAR_NAME:    req.body.charName     || '',
       DATE:         new Date().toLocaleDateString('ru-RU'),
       STOCK_LINES:  Array.isArray(req.body.stockRows)
@@ -785,6 +801,11 @@ app.post('/print-a4', async (req, res) => {
 
 // ── Запуск ────────────────────────────────────────────────────
 if (require.main === module) {
+  cron.schedule('*/15 * * * *', async () => {
+    console.log('[cron] Краткая синхронизация очереди...');
+    await runSync();
+  }, { timezone: 'Europe/Moscow' });
+
   // Каждый день в 23:00 — сбрасываем накопившуюся очередь в 1С
   cron.schedule('0 23 * * *', async () => {
     console.log('[cron] Запуск ночной синхронизации...');
@@ -802,7 +823,7 @@ if (require.main === module) {
 │   POST /cancel-document → отмена в 1С        │
 │   GET  /references      → справочники 1С     │
 │                                              │
-│   Авто-синхронизация: каждый день в 23:00    │
+│   Авто-синхронизация: каждые 15 мин + 23:00   │
 └──────────────────────────────────────────────┘
 `);
   });

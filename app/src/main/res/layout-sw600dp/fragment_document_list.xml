@@ -25,9 +25,9 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="@dimen/space_16"
-            android:paddingTop="@dimen/space_14"
+            android:paddingTop="@dimen/space_10"
             android:paddingEnd="@dimen/space_16"
-            android:paddingBottom="@dimen/space_14">
+            android:paddingBottom="@dimen/space_10">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -56,7 +56,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_4"
+                        android:visibility="gone"
                         android:text="Реестр документов"
                         android:textColor="@color/text_secondary"
                         android:textSize="@dimen/text_caption"
@@ -66,7 +66,7 @@
                         android:id="@+id/summary_text"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_4"
+                        android:layout_marginTop="2dp"
                         android:text="Актив: 0 • Закрыт: 0 • Очередь: 0"
                         android:textColor="@color/text_primary"
                         android:textSize="@dimen/text_body"
@@ -77,13 +77,15 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_14"
-                android:orientation="vertical">
+                android:layout_marginTop="@dimen/space_8"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <EditText
                     android:id="@+id/search_input"
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:background="@drawable/bg_text_field"
                     android:hint="@string/hint_search_documents"
                     android:minHeight="@dimen/touch_button"
@@ -95,9 +97,9 @@
                     android:textSize="14sp" />
 
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="390dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
+                    android:layout_marginStart="@dimen/space_8"
                     android:baselineAligned="false"
                     android:orientation="horizontal">
 
@@ -142,6 +144,59 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/list_loading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_8"
+        android:indeterminate="true"
+        android:visibility="gone" />
+
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/attention_banner"
+        style="@style/Card.StatusWarning"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_8"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="@dimen/space_14">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_warning"
+                app:tint="@color/warning" />
+
+            <TextView
+                android:id="@+id/attention_banner_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_12"
+                android:layout_weight="1"
+                android:text="Не ушли в 1С"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/text_body_sm"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="Открыть «Требуют внимания»"
+                android:src="@drawable/ic_chevron_down"
+                android:rotation="-90"
+                app:tint="@color/text_secondary" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -161,11 +216,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical"
-                android:padding="@dimen/space_16">
+                android:padding="@dimen/space_10">
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="36dp"
                     android:background="@drawable/bg_settings_category"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"

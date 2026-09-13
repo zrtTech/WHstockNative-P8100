@@ -44,6 +44,7 @@ import ru.whstock.app.ui.A4BufferAddResult
 import ru.whstock.app.domain.model.A4ItemDetails
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.appContainer
+import ru.whstock.app.ui.keyboard.bindContextKeyboard
 import ru.whstock.app.core.scanner.ClipboardScanHelper
 import ru.whstock.app.core.scanner.ScanConsumer
 import ru.whstock.app.core.scanner.ManagerQrCodes
@@ -66,6 +67,7 @@ class KioskFragment : Fragment(), ScanConsumer {
     // true — последний поиск был инициирован сканером штрихкода.
     // В этом случае характеристики не запрашиваем, т.к. штрихкод уже однозначен.
     private var lastSearchFromBarcode = false
+    private var clearInlineSearchOnFocus = false
 
     // Скринсейвер: показывается после SCREENSAVER_DELAY_MS бездействия
     private var screensaverView: View? = null
@@ -111,7 +113,7 @@ class KioskFragment : Fragment(), ScanConsumer {
         binding.kioskClipboardPasteButton.setSafeOnClickListener {
             pasteFromClipboardIntoSearch(userInitiated = true)
         }
-        binding.loginButton.setSafeOnClickListener { (requireActivity() as MainActivity).showLoginDialog() }
+        binding.loginButton.setSafeOnClickListener { (requireActivity() as MainActivity).showLoginDialog(customerMode = false) }
         binding.a4ToggleButton.setSafeOnClickListener {
             mainViewModel.setA4CollectMode(!mainViewModel.a4CollectMode.value)
         }
@@ -188,7 +190,12 @@ class KioskFragment : Fragment(), ScanConsumer {
         val input = binding.manualSearchInput ?: return
         input.post {
             input.requestFocus()
-            input.selectAll()
+            if (clearInlineSearchOnFocus) {
+                input.text?.clear()
+                clearInlineSearchOnFocus = false
+            } else {
+                input.selectAll()
+            }
         }
     }
 
@@ -325,6 +332,7 @@ class KioskFragment : Fragment(), ScanConsumer {
             focusInlineSearchIfPresent()
         }
         dialog.show()
+        bindContextKeyboard(dialog.window?.decorView)
     }
 
     private fun openProduct(product: Product) {
@@ -350,6 +358,7 @@ class KioskFragment : Fragment(), ScanConsumer {
 
     private fun showProduct(product: Product) {
         binding.manualSearchInput?.text?.clear()
+        clearInlineSearchOnFocus = true
         mainViewModel.openProduct(product)
         (requireActivity() as MainActivity).openProductCard()
     }
@@ -362,7 +371,11 @@ class KioskFragment : Fragment(), ScanConsumer {
             if (index >= 0) mainViewModel.removeA4Item(index)
         }
         a4PanelAdapter = adapter
-        panelList.layoutManager = LinearLayoutManager(requireContext())
+        panelList.layoutManager = if (view.findViewById<View?>(R.id.kiosk_a4_panel) != null) {
+            GridLayoutManager(requireContext(), 2)
+        } else {
+            LinearLayoutManager(requireContext())
+        }
         panelList.adapter = adapter
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -464,8 +477,9 @@ class KioskFragment : Fragment(), ScanConsumer {
         }
 
         dialog.show()
-        val dialogWidth = (resources.displayMetrics.widthPixels * 0.97f).roundToInt()
-        val dialogHeight = (resources.displayMetrics.heightPixels * 0.95f).roundToInt()
+        bindContextKeyboard(dialog.window?.decorView)
+        val dialogWidth = (resources.displayMetrics.widthPixels * 0.96f).roundToInt()
+        val dialogHeight = (resources.displayMetrics.heightPixels * 0.92f).roundToInt()
         dialog.window?.setLayout(dialogWidth, dialogHeight)
         renderA4PreviewDialog()
         focusA4Input()
@@ -603,14 +617,14 @@ class KioskFragment : Fragment(), ScanConsumer {
 
     private fun handleManagerQr(code: String) {
         if (ManagerQrCodes.isPromptOnly(code)) {
-            (requireActivity() as MainActivity).showLoginDialog()
+            (requireActivity() as MainActivity).showLoginDialog(customerMode = false)
             return
         }
         lifecycleScope.launch {
             val employee = mainViewModel.authenticateEmployeeQr(code)
             if (employee == null) {
                 Toast.makeText(requireContext(), "QR сотрудника не распознан", Toast.LENGTH_LONG).show()
-                (requireActivity() as MainActivity).showLoginDialog()
+                (requireActivity() as MainActivity).showLoginDialog(customerMode = false)
                 return@launch
             }
             mainViewModel.activateManagerEmployee(employee)

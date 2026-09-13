@@ -264,7 +264,7 @@
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/stock_preview_list"
                 android:layout_width="match_parent"
-                android:layout_height="150dp"
+                android:layout_height="wrap_content"
                 android:nestedScrollingEnabled="true"
                 android:overScrollMode="ifContentScrolls" />
 

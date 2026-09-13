@@ -1,10 +1,13 @@
 package ru.whstock.app.ui.settings
 
 import android.os.Bundle
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.launch
 import ru.whstock.app.core.common.setSafeOnClickListener
@@ -22,7 +25,7 @@ class ScannerSettingsFragment : BaseSettingsCategoryFragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        setupExpander(binding.advancedHeader, binding.advancedContent, binding.advancedChevron)
+        setupTabs()
         binding.saveButton.setSafeOnClickListener { save() }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -35,6 +38,25 @@ class ScannerSettingsFragment : BaseSettingsCategoryFragment() {
                 binding.saveButton.text = if (busy) "Сохранение..." else "Сохранить"
             }
         }
+    }
+
+    private fun setupTabs() {
+        val buttons = listOf(binding.scannerBasicTab, binding.scannerAdvancedTab)
+        val panels = listOf(binding.scannerBasicPanel, binding.scannerAdvancedPanel)
+        val selectedColor = ContextCompat.getColor(requireContext(), ru.whstock.app.R.color.primary)
+        val selectedText = ContextCompat.getColor(requireContext(), ru.whstock.app.R.color.on_primary)
+        val normalColor = ContextCompat.getColor(requireContext(), ru.whstock.app.R.color.surface)
+        val normalText = ContextCompat.getColor(requireContext(), ru.whstock.app.R.color.primary)
+        fun select(index: Int) {
+            panels.forEachIndexed { i, panel -> panel.isVisible = i == index }
+            buttons.forEachIndexed { i, button ->
+                val selected = i == index
+                button.backgroundTintList = ColorStateList.valueOf(if (selected) selectedColor else normalColor)
+                button.setTextColor(if (selected) selectedText else normalText)
+            }
+        }
+        buttons.forEachIndexed { index, button -> button.setSafeOnClickListener { select(index) } }
+        select(0)
     }
 
     private fun bind(settings: AppSettings) = with(binding) {

@@ -51,6 +51,7 @@ class SettingsRepository(private val context: Context) {
         val showBrand = booleanPreferencesKey("show_brand")
         val showComposition = booleanPreferencesKey("show_composition")
         val showFullName = booleanPreferencesKey("show_full_name")
+        val useContextKeyboard = booleanPreferencesKey("use_context_keyboard")
         val kioskDemo = booleanPreferencesKey("kiosk_demo")
         val devOffline = booleanPreferencesKey("dev_offline")
         val accumulativeMode = booleanPreferencesKey("accumulative_mode")
@@ -125,6 +126,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.showBrand] = settings.showBrand
             prefs[Keys.showComposition] = settings.showComposition
             prefs[Keys.showFullName] = settings.showFullName
+            prefs[Keys.useContextKeyboard] = settings.useContextKeyboard
             prefs[Keys.kioskDemo] = settings.kioskDemoMode
             prefs[Keys.devOffline] = settings.developerOfflineMode
             prefs[Keys.accumulativeMode] = settings.accumulativeMode
@@ -170,10 +172,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun verifyManagerPassword(password: String): Boolean {
         val settings = getSettings()
+        val candidates = passwordCandidates(password)
         return when {
             // Есть хеш — сверяем только по нему
             settings.managerPasswordHash.isNotBlank() ->
-                settings.managerPasswordHash.equals(PasswordHasher.sha256Hex(password), ignoreCase = true)
+                candidates.any {
+                    settings.managerPasswordHash.equals(PasswordHasher.sha256Hex(it), ignoreCase = true)
+                }
 
             else -> {
                 // Хеша нет. Проверяем legacy-ключ manager_raw (старые устройства).
@@ -185,9 +190,9 @@ class SettingsRepository(private val context: Context) {
                     else -> "1234"                          // дефолт для новых установок
                 }
 
-                if (password == correctPassword) {
+                if (candidates.any { it == correctPassword }) {
                     // Успех — мигрируем на хеш, удаляем сырой пароль
-                    updateManagerPassword(password)
+                    updateManagerPassword(correctPassword)
                     true
                 } else false
             }
@@ -254,21 +259,33 @@ class SettingsRepository(private val context: Context) {
         }
         if (byQr != null) return byQr
 
-        val pinHash = PasswordHasher.sha256Hex(input)
-        val byPin = employees.firstOrNull { it.pinHash.equals(pinHash, ignoreCase = true) }
+        val pinCandidates = passwordCandidates(input)
+        val byPin = employees.firstOrNull { employee ->
+            pinCandidates.any { candidate ->
+                employee.pinHash.equals(PasswordHasher.sha256Hex(candidate), ignoreCase = true)
+            }
+        }
         if (byPin != null) return byPin
 
         // Fallback: if employee directory is not configured yet, manager PIN opens as "Менеджер".
-        val managerPinOk = verifyManagerPassword(input)
+        val managerPinOk = pinCandidates.any { verifyManagerPassword(it) }
         return if (managerPinOk && settings.employees.isEmpty()) {
             EmployeeIdentity(
                 id = "manager",
                 name = "Менеджер",
-                pinHash = pinHash,
+                pinHash = PasswordHasher.sha256Hex(pinCandidates.first()),
                 qrToken = "",
                 active = true
             )
         } else null
+    }
+
+    private fun passwordCandidates(inputRaw: String): List<String> {
+        val input = inputRaw.trim()
+        val digitsOnly = input.filter { it.isDigit() }
+        return listOf(input, digitsOnly)
+            .filter { it.isNotBlank() }
+            .distinct()
     }
 
     suspend fun loginEmployee(identity: EmployeeIdentity) {
@@ -318,6 +335,7 @@ class SettingsRepository(private val context: Context) {
         showBrand = prefs[Keys.showBrand] ?: true,
         showComposition = prefs[Keys.showComposition] ?: true,
         showFullName = prefs[Keys.showFullName] ?: false,
+        useContextKeyboard = prefs[Keys.useContextKeyboard] ?: true,
         kioskDemoMode = prefs[Keys.kioskDemo] ?: false,
         developerOfflineMode = prefs[Keys.devOffline] ?: false,
         accumulativeMode = prefs[Keys.accumulativeMode] ?: false,

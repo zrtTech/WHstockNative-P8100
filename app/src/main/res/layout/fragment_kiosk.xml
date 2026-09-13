@@ -110,7 +110,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/kiosk_clipboard_paste_button"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+                style="@style/Button.Outlined"
                 android:layout_width="1dp"
                 android:layout_height="1dp"
                 android:text="@string/kiosk_paste_from_clipboard"
@@ -176,7 +176,7 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/a4_toggle_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Button.Outlined"
                             android:layout_width="0dp"
                             android:layout_height="52dp"
                             android:layout_marginEnd="6dp"
@@ -190,7 +190,7 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/a4_preview_button"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Button.Outlined"
                             android:layout_width="0dp"
                             android:layout_height="52dp"
                             android:layout_marginStart="6dp"
@@ -220,7 +220,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/login_button"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Button.Text"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
                 android:layout_marginTop="10dp"

@@ -27,10 +27,8 @@
     <string name="btn_find">Найти</string>
     <string name="btn_add_cut">Добавить отрез</string>
     <string name="btn_create_document">Создать документ</string>
-    <string name="btn_writeoff_all">Списать всё</string>
 
     <!-- Диалог удаления документа -->
-    <string name="dialog_delete_doc_title">Удалить документ?</string>
     <string name="dialog_delete_doc_message">Все строки будут удалены. Это действие нельзя отменить.</string>
     <string name="btn_delete_confirm">Удалить</string>
     <string name="btn_keep">Оставить</string>
@@ -61,14 +59,10 @@
 
     <!-- Ошибки -->
     <string name="error_product_not_found">Товар не найден. Проверьте артикул или штрихкод.</string>
-    <string name="error_no_server">Нет связи с сервером.</string>
     <string name="error_print_failed">Не удалось передать задание печати.</string>
-    <string name="error_select_warehouse">Выберите склад</string>
     <string name="error_enter_meters">Введите метраж</string>
 
     <!-- Успех -->
-    <string name="success_label_sent">Задание этикетки передано серверу печати</string>
-    <string name="success_hanger_sent">Задание хангера передано серверу печати</string>
     <string name="success_sent_to_1c">Документ проведён в 1С</string>
 
     <!-- Поля ввода — подсказки -->

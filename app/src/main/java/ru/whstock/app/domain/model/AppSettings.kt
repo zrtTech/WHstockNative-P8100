@@ -48,6 +48,8 @@ data class AppSettings(
     val showBrand: Boolean = true,
     val showComposition: Boolean = true,
     val showFullName: Boolean = false,
+    /** Контекстная клавиатура приложения вместо системной экранной клавиатуры. */
+    val useContextKeyboard: Boolean = true,
     val kioskDemoMode: Boolean = false,
     val developerOfflineMode: Boolean = false,
     /** Накопительный режим менеджера: правки копятся в очередь и отправляются одной пачкой. */

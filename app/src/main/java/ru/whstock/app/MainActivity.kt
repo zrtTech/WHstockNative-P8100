@@ -13,6 +13,7 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -27,6 +28,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.commit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -46,18 +48,22 @@ import ru.whstock.app.core.scanner.ScannerInputBuffer
 import ru.whstock.app.databinding.ActivityMainBinding
 import ru.whstock.app.databinding.DialogLoginBinding
 import ru.whstock.app.domain.model.DocumentType
+import ru.whstock.app.domain.model.stripLeadingDocumentTypeTitle
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.documents.DocumentEditorFragment
 import ru.whstock.app.ui.documents.DocumentListFragment
 import ru.whstock.app.ui.kiosk.KioskFragment
+import ru.whstock.app.ui.keyboard.ContextKeyboardController
+import ru.whstock.app.ui.keyboard.ContextKeyboardHost
 import ru.whstock.app.ui.product.ProductCardFragment
 import ru.whstock.app.ui.settings.SettingsFragment
 
-class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
+class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener, ContextKeyboardHost {
     private lateinit var binding: ActivityMainBinding
     private val container by lazy { (application as WarehouseApplication).appContainer }
     private val viewModel by viewModels<MainViewModel> { MainViewModel.factory(container) }
     private lateinit var scannerInputBuffer: ScannerInputBuffer
+    private lateinit var contextKeyboard: ContextKeyboardController
     private var suppressNavCallback = false
     private var managerLoginDialog: androidx.appcompat.app.AlertDialog? = null
     private var employeeLoginDialog: androidx.appcompat.app.AlertDialog? = null
@@ -83,6 +89,9 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        contextKeyboard = ContextKeyboardController(this) {
+            supportFragmentManager.findFragmentById(R.id.fragment_container) is KioskFragment
+        }
 
         // Toolbar присутствует только в phone/portrait layout
         binding.toolbar?.let { toolbar ->
@@ -96,6 +105,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (contextKeyboard.dismissOnBack()) return
                     val f = supportFragmentManager.findFragmentById(R.id.fragment_container)
                     container.logAppFlow("back_pressed fragment=${f?.javaClass?.simpleName ?: "none"}")
                     isEnabled = false
@@ -115,6 +125,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
                     scannerInputBuffer.setTreatNumpadEnter(s.scanTreatNumpadEnter)
                     scannerInputBuffer.setTreatCrChar(s.scanTreatCrChar)
                     scannerInputBuffer.setTreatEscapeSuffix(s.scanTreatEscapeSuffix)
+                    contextKeyboard.enabled = s.useContextKeyboard
 
                     val serialKey = s.scanSerialEnabled to s.scanSerialBaudRate.coerceIn(300, 921_600)
                     if (serialKey != usbSerialConfigKey) {
@@ -604,6 +615,35 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         }
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val touched = findEditTextAt(window.decorView, event.rawX.toInt(), event.rawY.toInt())
+            when {
+                touched != null -> contextKeyboard.handleTouch(touched)
+                !contextKeyboard.contains(event.rawX.toInt(), event.rawY.toInt()) -> contextKeyboard.dismiss()
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun findEditTextAt(view: View, rawX: Int, rawY: Int): EditText? {
+        if (!view.isShown) return null
+        if (view is ViewGroup) {
+            for (index in view.childCount - 1 downTo 0) {
+                findEditTextAt(view.getChildAt(index), rawX, rawY)?.let { return it }
+            }
+        }
+        if (view !is EditText) return null
+        val location = IntArray(2)
+        view.getLocationOnScreen(location)
+        return view.takeIf {
+            rawX in location[0]..(location[0] + view.width) &&
+                rawY in location[1]..(location[1] + view.height)
+        }
+    }
+
+    override fun bindContextKeyboard(root: View?) = contextKeyboard.bind(root)
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val currentFocus = currentFocus
         val fragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
@@ -639,6 +679,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     }
 
     override fun onScanDetected(code: String) {
+        contextKeyboard.dismiss()
         lifecycleScope.launch {
             if (container.settingsRepository.getSettings().enableScanSound) {
                 SoundManager.playBeep()
@@ -769,7 +810,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
         val typeName = type?.title ?: ""
         val trimmed = name.trim()
         val title = if (type != null) {
-            ru.whstock.app.domain.model.stripLeadingDocumentTypeTitle(name, type)
+            stripLeadingDocumentTypeTitle(name, type)
         } else {
             trimmed
         }
@@ -936,12 +977,18 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             .setView(loginBinding.root)
             .create()
         managerLoginDialog = dialog
-        dialog.setOnDismissListener { managerLoginDialog = null }
+        var autoSubmitJob: Job? = null
+        dialog.setOnDismissListener {
+            autoSubmitJob?.cancel()
+            contextKeyboard.dismiss()
+            managerLoginDialog = null
+        }
 
         // Скрыть стандартные кнопки диалога — используем свои внутри layout
         dialog.show()
 
-        val attemptLogin = {
+        val attemptLogin = attemptLogin@{
+            if (!confirmBtn.isEnabled) return@attemptLogin
             val password = passwordInput.text.toString()
             confirmBtn.isEnabled = false
             confirmBtn.text = "Проверка…"
@@ -954,8 +1001,18 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
                 } else {
                     null
                 }
+                val managerPinOk = if (!customerMode && employee == null) {
+                    container.settingsRepository.verifyManagerPassword(password)
+                } else {
+                    false
+                }
+                if (!customerMode) {
+                    container.logAppFlow(
+                        "manager_login_attempt employee=${employee != null} managerPin=$managerPinOk inputLen=${password.length} digitCount=${password.count { it.isDigit() }}"
+                    )
+                }
                 val ok = if (!customerMode) {
-                    employee != null
+                    employee != null || managerPinOk
                 } else {
                     container.settingsRepository.verifyManagerPassword(password)
                 }
@@ -977,7 +1034,7 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
                     errorText.isVisible = true
                     passwordLayout.error = " " // показывает красную рамку без дублирования текста
                     if (!customerMode) {
-                        errorText.text = "Сотрудник не найден. Проверьте QR/PIN."
+                        errorText.text = "QR/PIN не распознан. Проверьте код или обратитесь к администратору."
                     }
                     passwordInput.selectAll()
                     passwordInput.requestFocus()
@@ -987,6 +1044,15 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
 
         cancelBtn.setOnClickListener { dialog.dismiss() }
         confirmBtn.setOnClickListener { attemptLogin() }
+        passwordInput.doAfterTextChanged { value ->
+            val digitCount = value?.count { it.isDigit() } ?: 0
+            if (digitCount < 4) return@doAfterTextChanged
+            autoSubmitJob?.cancel()
+            autoSubmitJob = lifecycleScope.launch {
+                delay(250)
+                passwordInput.post { attemptLogin() }
+            }
+        }
 
         // Нажатие Enter на клавиатуре = "Войти"
         passwordInput.setOnEditorActionListener { _, actionId, _ ->
@@ -1012,6 +1078,13 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
     }
 
     private fun prepareLoginInput(dialog: androidx.appcompat.app.AlertDialog, passwordInput: EditText) {
+        // Диалог должен целиком оставаться на экране терминала. Экранная клавиатура
+        // открывается только по явному касанию поля; HID/QR-сканер продолжает вводить
+        // символы в уже сфокусированное поле при скрытой клавиатуре.
+        passwordInput.showSoftInputOnFocus = !contextKeyboard.enabled
+        passwordInput.setOnClickListener {
+            if (contextKeyboard.enabled) contextKeyboard.showFor(passwordInput)
+        }
         dialog.window?.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
@@ -1040,7 +1113,10 @@ class MainActivity : AppCompatActivity(), ScannerInputBuffer.Listener {
             .setView(loginBinding.root)
             .create()
         employeeLoginDialog = dialog
-        dialog.setOnDismissListener { employeeLoginDialog = null }
+        dialog.setOnDismissListener {
+            contextKeyboard.dismiss()
+            employeeLoginDialog = null
+        }
         dialog.show()
 
         val attemptLogin = {

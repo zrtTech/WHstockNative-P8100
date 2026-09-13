@@ -19,17 +19,15 @@
 
         <TextView
             android:id="@+id/warehouse_name"
+            style="@style/Text.Body"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:fontFamily="sans-serif-medium" />
+            android:textStyle="bold" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/move_up_button"
-            style="@style/Widget.Material3.Button.IconButton"
+            style="@style/Button.Outlined"
             android:layout_width="44dp"
             android:layout_height="44dp"
             android:minWidth="0dp"
@@ -42,7 +40,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/move_down_button"
-            style="@style/Widget.Material3.Button.IconButton"
+            style="@style/Button.Outlined"
             android:layout_width="44dp"
             android:layout_height="44dp"
             android:layout_marginStart="4dp"
@@ -56,7 +54,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/remove_warehouse_button"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Button.Outlined"
             android:layout_width="wrap_content"
             android:layout_height="44dp"
             android:layout_marginStart="6dp"
@@ -69,7 +67,6 @@
             android:text="Удалить"
             android:textColor="@color/danger"
             android:textSize="13sp"
-            app:strokeColor="@color/danger"
-            app:cornerRadius="12dp" />
+            app:strokeColor="@color/danger" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

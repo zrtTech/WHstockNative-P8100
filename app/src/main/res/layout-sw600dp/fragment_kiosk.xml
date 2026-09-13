@@ -293,10 +293,10 @@
         android:layout_height="wrap_content"
         android:indeterminateTint="@color/kiosk_scan_accent"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="@id/kiosk_search_card"
-        app:layout_constraintEnd_toEndOf="@id/kiosk_search_card"
-        app:layout_constraintStart_toStartOf="@id/kiosk_search_card"
-        app:layout_constraintTop_toTopOf="@id/kiosk_search_card" />
+        app:layout_constraintBottom_toBottomOf="@id/kiosk_portrait_column"
+        app:layout_constraintEnd_toEndOf="@id/kiosk_portrait_column"
+        app:layout_constraintStart_toStartOf="@id/kiosk_portrait_column"
+        app:layout_constraintTop_toTopOf="@id/kiosk_portrait_column" />
 
     <FrameLayout
         android:id="@+id/screensaver_overlay"

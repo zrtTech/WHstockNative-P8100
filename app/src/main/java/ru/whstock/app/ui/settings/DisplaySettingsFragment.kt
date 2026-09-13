@@ -42,6 +42,7 @@ class DisplaySettingsFragment : BaseSettingsCategoryFragment() {
         showCompositionCheck.isChecked = settings.showComposition
         showFullNameCheck.isChecked = settings.showFullName
         allowNewBrandsCheck.isChecked = settings.allowNewBrands
+        contextKeyboardCheck.isChecked = settings.useContextKeyboard
     }
 
     private fun save() {
@@ -51,7 +52,8 @@ class DisplaySettingsFragment : BaseSettingsCategoryFragment() {
             showBrand = binding.showBrandCheck.isChecked,
             showComposition = binding.showCompositionCheck.isChecked,
             showFullName = binding.showFullNameCheck.isChecked,
-            allowNewBrands = binding.allowNewBrandsCheck.isChecked
+            allowNewBrands = binding.allowNewBrandsCheck.isChecked,
+            useContextKeyboard = binding.contextKeyboardCheck.isChecked
         )
         viewModel.save(updated)
     }

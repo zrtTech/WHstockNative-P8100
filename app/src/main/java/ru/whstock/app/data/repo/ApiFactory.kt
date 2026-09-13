@@ -5,6 +5,7 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import ru.whstock.app.BuildConfig
 import ru.whstock.app.core.common.JsonCodec
 import ru.whstock.app.data.api.WarehouseApi
 import ru.whstock.app.domain.model.AppSettings
@@ -38,7 +39,9 @@ class ApiFactory(private val settingsRepository: SettingsRepository) {
         // Return cached instance if settings unchanged
         cachedApi?.let { (cachedKey, api) -> if (cachedKey == key) return api }
 
-        val logger = HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
+        val logger = HttpLoggingInterceptor().apply {
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
+        }
         val client = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val requestBuilder = chain.request().newBuilder()

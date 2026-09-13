@@ -1,6 +1,7 @@
 package ru.whstock.app.ui.documents
 
 import android.Manifest
+import android.content.res.ColorStateList
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -27,6 +28,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.snackbar.Snackbar
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -136,6 +138,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         stockPreviewAdapter = StockRowAdapter { row -> applyStockSelection(row) }
         binding.stockPreviewList.layoutManager = LinearLayoutManager(requireContext())
         binding.stockPreviewList.adapter = stockPreviewAdapter
+        binding.stockPreviewList.isVisible = false
         binding.itemsList.layoutManager = LinearLayoutManager(requireContext())
 
         val argDocId = requireArguments().getString(ARG_DOC_ID).orEmpty()
@@ -157,6 +160,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
 
         binding.searchProductButton.setSafeOnClickListener { searchCurrentArt() }
         binding.addCutButton.setSafeOnClickListener { addCutRow() }
+        setupReceiveSectionNavigation()
         binding.saveItemButton.setSafeOnClickListener { saveItem() }
         binding.cancelEditButton.setSafeOnClickListener { cancelEdit() }
         binding.completeDocButton.setSafeOnClickListener { viewModel.closeOrReopen() }
@@ -246,6 +250,44 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         binding.newPriceInput.doAfterTextChanged { updatePriceUeHint() }
         // Начальная отрисовка шапки режима (по умолчанию — EMPTY до загрузки документа)
         renderEditorModeHeader()
+    }
+
+    /**
+     * On the landscape tablet the long receiving form is split into three fixed panels.
+     * The document rows and document actions remain visible while the operator switches
+     * only the input panel, so the screen itself never needs to be scrolled.
+     */
+    private fun setupReceiveSectionNavigation() {
+        val mainButton = binding.root.findViewById<MaterialButton>(R.id.receive_section_main_button)
+            ?: return
+        val specsButton = binding.root.findViewById<MaterialButton>(R.id.receive_section_specs_button)
+        val mediaButton = binding.root.findViewById<MaterialButton>(R.id.receive_section_media_button)
+        val coreSection = binding.root.findViewById<View>(R.id.receive_core_section)
+        val specsSection = binding.root.findViewById<View>(R.id.receive_specs_section)
+        val mediaSection = binding.root.findViewById<View>(R.id.receive_media_section)
+        val buttons = listOf(mainButton, specsButton, mediaButton)
+        val sections = listOf(coreSection, specsSection, mediaSection)
+        val selectedColor = ContextCompat.getColor(requireContext(), R.color.primary)
+        val selectedTextColor = ContextCompat.getColor(requireContext(), R.color.on_primary)
+        val normalColor = ContextCompat.getColor(requireContext(), R.color.surface)
+        val normalTextColor = ContextCompat.getColor(requireContext(), R.color.primary)
+
+        fun select(index: Int) {
+            sections.forEachIndexed { sectionIndex, section ->
+                section.isVisible = sectionIndex == index
+            }
+            buttons.forEachIndexed { buttonIndex, button ->
+                val selected = buttonIndex == index
+                button.backgroundTintList = ColorStateList.valueOf(if (selected) selectedColor else normalColor)
+                button.setTextColor(if (selected) selectedTextColor else normalTextColor)
+                button.isSelected = selected
+            }
+        }
+
+        buttons.forEachIndexed { index, button ->
+            button.setSafeOnClickListener { select(index) }
+        }
+        select(0)
     }
 
     private fun updatePriceUeHint() {
@@ -561,6 +603,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         binding.productPreview.text =
             "$modePrefix: ${product.articul} • ${product.name.ifBlank { product.articul }} • ${String.format("%.2f ₽", product.priceRub)} • ${String.format("%.2f", totalMeters)} м"
         binding.currentPriceInput.setText(product.priceRub.toString())
+        binding.stockPreviewList.isVisible = product.stockRows.isNotEmpty()
         stockPreviewAdapter.submitList(product.stockRows.sortedByDescending { it.meters })
 
         // Обновляем дропдауны складов/ячеек на основе остатков товара
@@ -605,6 +648,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         previewProduct = null
         receiveImages = emptyList()
         binding.productPreview.text = "Оприходуем товар: $art"
+        binding.stockPreviewList.isVisible = false
         stockPreviewAdapter.submitList(emptyList())
 
         when (type) {
@@ -1105,6 +1149,7 @@ class DocumentEditorFragment : Fragment(), ScanConsumer {
         editingItem = null
         previewProduct = null
         binding.productPreview.text = ""
+        binding.stockPreviewList.isVisible = false
         stockPreviewAdapter.submitList(emptyList())
         binding.artInput.text?.clear()
         when (type) {

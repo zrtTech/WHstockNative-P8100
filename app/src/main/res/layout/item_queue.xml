@@ -35,14 +35,13 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/queue_item_remove"
-        style="@style/Widget.Material3.Button.IconButton"
+        style="@style/Button.DangerOutlined"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_marginStart="8dp"
         android:contentDescription="Удалить правку из очереди"
         android:minWidth="48dp"
         android:minHeight="48dp"
-        android:textColor="@color/danger"
         app:icon="@drawable/ic_close"
         app:iconTint="@color/danger" />
 </LinearLayout>

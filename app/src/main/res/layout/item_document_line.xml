@@ -70,7 +70,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/print_button"
-                style="@style/Widget.Material3.Button.IconButton"
+                style="@style/Button.Outlined"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:minWidth="0dp"
@@ -81,7 +81,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/edit_button"
-                style="@style/Widget.Material3.Button.IconButton"
+                style="@style/Button.Outlined"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:layout_marginStart="4dp"
@@ -93,7 +93,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/delete_button"
-                style="@style/Widget.Material3.Button.IconButton"
+                style="@style/Button.DangerOutlined"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:layout_marginStart="4dp"

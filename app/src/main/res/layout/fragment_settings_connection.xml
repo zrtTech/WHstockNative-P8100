@@ -1,361 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:background="@color/surface_alt">
+    android:background="@color/surface_alt"
+    android:orientation="vertical"
+    android:padding="12dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="@dimen/space_16">
+    <TextView style="@style/Text.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Подключение и 1С" />
 
-        <TextView
-            style="@style/Text.Title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/space_12"
-            android:text="Подключение и 1С" />
-
-        <!-- ── Сервер ── -->
-        <com.google.android.material.card.MaterialCardView
-            style="@style/Card.Surface"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/space_12">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="@dimen/space_16">
-
-                <TextView
-                    style="@style/Text.Caps"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Сервер" />
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/EditText.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    android:hint="URL сервера">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/server_url_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textUri"
-                        android:textColor="@color/text_primary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/EditText.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    android:hint="Пользователь">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/user_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:textColor="@color/text_primary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/EditText.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    app:passwordToggleEnabled="true"
-                    android:hint="Пароль">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/password_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="textPassword"
-                        android:textColor="@color/text_primary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/EditText.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    android:hint="Сессия менеджера, часов">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/session_hours_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="numberDecimal"
-                        android:textColor="@color/text_primary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/test_connection_button"
-                    style="@style/Button.Tonal"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_12"
-                    android:text="Проверить связь" />
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- ── Реквизиты 1С ── -->
-        <com.google.android.material.card.MaterialCardView
-            style="@style/Card.Surface"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/space_12">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="@dimen/space_16">
-
-                <TextView
-                    style="@style/Text.Caps"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Реквизиты 1С УНФ" />
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/EditText.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    android:hint="Организация">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/onec_organization_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:textColor="@color/text_primary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/EditText.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    android:hint="Единица измерения (м)">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/onec_uom_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:textColor="@color/text_primary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/EditText.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    android:hint="Курс: рублей за 1 у.е.">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/rub_per_accounting_unit_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="numberDecimal"
-                        android:textColor="@color/text_primary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <TextView
-                    android:id="@+id/rub_per_unit_warning"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_6"
-                    android:text="Без курса документы установки цен не уйдут в 1С"
-                    android:textColor="@color/warning"
-                    android:textSize="@dimen/text_caption" />
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/EditText.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    android:hint="Статья списания по умолчанию">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/onec_writeoff_reason_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:textColor="@color/text_primary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/EditText.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    android:hint="Вид цены по умолчанию">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/onec_price_type_input"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:textColor="@color/text_primary" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/sync_onec_references_button"
-                    style="@style/Button.Tonal"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_12"
-                    android:text="Загрузить справочники из 1С" />
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- ── Доступ ── -->
-        <com.google.android.material.card.MaterialCardView
-            style="@style/Card.Surface"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/space_12">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="@dimen/space_16">
-
-                <TextView
-                    style="@style/Text.Caps"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Доступ менеджера" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/change_password_button"
-                    style="@style/Button.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_10"
-                    android:text="Сменить пароль менеджера" />
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- ── Дополнительно (раскрывающийся) ── -->
-        <com.google.android.material.card.MaterialCardView
-            style="@style/Card.Surface"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="@dimen/space_12">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="@dimen/space_16">
-
-                <LinearLayout
-                    android:id="@+id/advanced_header"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:background="?attr/selectableItemBackground">
-
-                    <TextView
-                        style="@style/Text.Caps"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Дополнительно" />
-
-                    <ImageView
-                        android:id="@+id/advanced_chevron"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        app:tint="@color/text_secondary"
-                        android:src="@drawable/ic_chevron_down"
-                        android:contentDescription="@null" />
-
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/advanced_content"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        style="@style/EditText.Outlined"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_10"
-                        android:hint="API-ключ">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/api_key_input"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="text"
-                            android:textColor="@color/text_primary" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        style="@style/EditText.Outlined"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_10"
-                        android:hint="Валюта 1С (RUB)">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/onec_currency_input"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="text"
-                            android:textColor="@color/text_primary" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        style="@style/EditText.Outlined"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_10"
-                        android:hint="Код валюты учёта (UE)">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/onec_accounting_currency_input"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="text"
-                            android:textColor="@color/text_primary" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                </LinearLayout>
-
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/save_button"
-            style="@style/Button.Filled"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_4"
-            android:text="Сохранить" />
-
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:orientation="horizontal">
+        <com.google.android.material.button.MaterialButton android:id="@+id/connection_server_tab" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="Сервер" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/connection_onec_tab" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_marginStart="6dp" android:layout_weight="1" android:text="Реквизиты 1С" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/connection_access_tab" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="48dp" android:layout_marginStart="6dp" android:layout_weight="1" android:text="Доступ" />
     </LinearLayout>
-</androidx.core.widget.NestedScrollView>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="8dp" android:layout_weight="1">
+        <LinearLayout android:id="@+id/connection_server_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_surface_card" android:orientation="vertical" android:padding="12dp">
+            <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="URL сервера"><com.google.android.material.textfield.TextInputEditText android:id="@+id/server_url_input" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textUri" /></com.google.android.material.textfield.TextInputLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:hint="Пользователь"><com.google.android.material.textfield.TextInputEditText android:id="@+id/user_input" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:hint="Пароль" app:endIconMode="password_toggle"><com.google.android.material.textfield.TextInputEditText android:id="@+id/password_input" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textPassword" /></com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:hint="Сессия менеджера, часов"><com.google.android.material.textfield.TextInputEditText android:id="@+id/session_hours_input" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="numberDecimal" /></com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.button.MaterialButton android:id="@+id/test_connection_button" style="@style/Button.Tonal" android:layout_width="0dp" android:layout_height="56dp" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Проверить связь" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/connection_onec_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_surface_card" android:orientation="vertical" android:padding="12dp" android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:hint="Организация"><com.google.android.material.textfield.TextInputEditText android:id="@+id/onec_organization_input" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:hint="Единица измерения"><com.google.android.material.textfield.TextInputEditText android:id="@+id/onec_uom_input" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:hint="Курс: ₽ за 1 у.е."><com.google.android.material.textfield.TextInputEditText android:id="@+id/rub_per_accounting_unit_input" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="numberDecimal" /></com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:hint="Статья списания"><com.google.android.material.textfield.TextInputEditText android:id="@+id/onec_writeoff_reason_input" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
+            <TextView android:id="@+id/rub_per_unit_warning" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Без курса документы цен не уйдут в 1С" android:textColor="@color/warning" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:hint="Вид цены"><com.google.android.material.textfield.TextInputEditText android:id="@+id/onec_price_type_input" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.button.MaterialButton android:id="@+id/sync_onec_references_button" style="@style/Button.Tonal" android:layout_width="0dp" android:layout_height="56dp" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Загрузить справочники" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/connection_access_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_surface_card" android:orientation="vertical" android:padding="12dp" android:visibility="gone">
+            <com.google.android.material.button.MaterialButton android:id="@+id/change_password_button" style="@style/Button.Outlined" android:layout_width="match_parent" android:layout_height="48dp" android:text="Сменить пароль менеджера" />
+            <View android:id="@+id/advanced_header" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+            <ImageView android:id="@+id/advanced_chevron" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+            <LinearLayout android:id="@+id/advanced_content" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="vertical">
+                <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="API-ключ"><com.google.android.material.textfield.TextInputEditText android:id="@+id/api_key_input" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                    <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:hint="Валюта 1С"><com.google.android.material.textfield.TextInputEditText android:id="@+id/onec_currency_input" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
+                    <com.google.android.material.textfield.TextInputLayout style="@style/EditText.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:hint="Код валюты учёта"><com.google.android.material.textfield.TextInputEditText android:id="@+id/onec_accounting_currency_input" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <com.google.android.material.button.MaterialButton android:id="@+id/save_button" style="@style/Button.Filled" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:text="Сохранить настройки" />
+</LinearLayout>

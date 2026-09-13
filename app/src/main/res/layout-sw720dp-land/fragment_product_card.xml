@@ -852,6 +852,7 @@
             android:id="@+id/photo_expand_hint"
             android:layout_width="0dp"
             android:layout_height="0dp"
+            android:contentDescription="Развернуть фото"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -869,8 +870,9 @@
         android:orientation="horizontal"
         android:visibility="gone">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/photo_prev_button"
+            style="@style/Button.Text"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:visibility="gone" />
@@ -881,8 +883,9 @@
             android:layout_height="0dp"
             android:visibility="gone" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/photo_next_button"
+            style="@style/Button.Text"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:visibility="gone" />
@@ -895,20 +898,23 @@
         android:orientation="horizontal"
         android:visibility="gone">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/photo_camera_button"
+            style="@style/Button.Outlined"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:visibility="gone" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/photo_file_button"
+            style="@style/Button.Outlined"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:visibility="gone" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/clear_photo_button"
+            style="@style/Button.DangerOutlined"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:visibility="gone" />

@@ -62,6 +62,7 @@ import ru.whstock.app.ui.BrandFieldHelper
 import ru.whstock.app.ui.MainViewModel
 import ru.whstock.app.ui.adapter.StockRowAdapter
 import ru.whstock.app.ui.appContainer
+import ru.whstock.app.ui.keyboard.bindContextKeyboard
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -88,7 +89,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
 
     private val takeProductPhoto = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         bitmap ?: return@registerForActivityResult
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             runCatching { ImagePayloads.saveToFile(requireContext(), bitmap, cropSquare = true) }
                 .onSuccess { applyPickedPhoto(it) }
                 .onFailure {
@@ -99,7 +100,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
 
     private val pickProductFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri ?: return@registerForActivityResult
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             runCatching { ImagePayloads.saveToFile(requireContext(), uri, cropSquare = true) }
                 .onSuccess { applyPickedPhoto(it) }
                 .onFailure {
@@ -204,7 +205,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     }
 
     override fun onScan(code: String) {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             scanMutex.withLock { handleScanSequentially(code.trim()) }
         }
     }
@@ -498,7 +499,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         accountingRateRefreshing = true
         accountingRateError = null
         renderAccountingRatePanel()
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val result = appContainer.referenceRepository.syncOneCReferences()
             result.onSuccess { refs ->
                 val rate = refs.rubPerAccountingUnitValue()
@@ -584,7 +585,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                     input.error = "Введите курс больше 0"
                     return@save
                 }
-                lifecycleScope.launch {
+                viewLifecycleOwner.lifecycleScope.launch {
                     appContainer.settingsRepository.update {
                         it.copy(
                             rubPerAccountingUnit = rate,
@@ -610,6 +611,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             input.selectAll()
         }
         dialog.show()
+        bindContextKeyboard(dialog.window?.decorView)
     }
 
     /**
@@ -823,6 +825,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                 priceDialogBinding.priceUeInput.selectAll()
             }
             dialog.show()
+            bindContextKeyboard(dialog.window?.decorView)
             return
         }
 
@@ -931,6 +934,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         }
 
         dialog.show()
+        bindContextKeyboard(dialog.window?.decorView)
         input.post {
             input.requestFocus()
             input.selectAll()
@@ -1101,7 +1105,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         // Disable button + show progress during print to prevent double-tap double-print
         binding.printLabelButton.isEnabled = false
         binding.printLabelButton.text = getString(R.string.btn_print_sending)
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val result = appContainer.printRepository.printClientLabel(product)
             binding.printLabelButton.isEnabled = true
             binding.printLabelButton.text = getString(R.string.btn_print_label)
@@ -1116,7 +1120,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         val product = mainViewModel.currentProduct.value ?: return
         binding.printHangerButton.isEnabled = false
         binding.printHangerButton.text = getString(R.string.btn_print_sending)
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val result = appContainer.printRepository.printHanger(product)
             binding.printHangerButton.isEnabled = true
             binding.printHangerButton.text = getString(R.string.btn_print_hanger)
@@ -1138,7 +1142,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         }
 
         if (baseline == null) return
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             runCatching {
                 val saved = persistCurrentEditForFlow(showConfirmation = true)
                 if (saved) mainViewModel.flushPendingQueue() else 0 to 0
@@ -1203,7 +1207,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                     dialog.dismiss()
                     // Если есть несохранённые правки — сохраним их и затем переключимся
                     if (mainViewModel.currentProductDirty.value) {
-                        lifecycleScope.launch {
+                        viewLifecycleOwner.lifecycleScope.launch {
                             persistCurrentEditForFlow()
                             searchAndShowNow(code)
                         }
@@ -1220,6 +1224,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             }
         }
         dialog.show()
+        bindContextKeyboard(dialog.window?.decorView)
     }
 
     private fun openQueueSheet() {
@@ -1244,7 +1249,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                     .setTitle("Несохранённые изменения")
                     .setMessage("Вы изменили товар. Сохранить правку локально перед выходом?")
                     .setPositiveButton("Сохранить и выйти") { _, _ ->
-                        lifecycleScope.launch {
+                        viewLifecycleOwner.lifecycleScope.launch {
                             persistCurrentEditForFlow()
                             onProceed()
                         }
@@ -1264,7 +1269,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             .setTitle("Неотправленные изменения")
             .setMessage("Есть неотправленные данные:\n${lines.joinToString("\n")}\n\nЧто сделать?")
             .setPositiveButton("Отправить всё в 1С") { _, _ ->
-                lifecycleScope.launch {
+                viewLifecycleOwner.lifecycleScope.launch {
                     if (dirty) persistCurrentEditForFlow()
                     val (_, fail) = mainViewModel.flushPendingQueue()
                     renderManagerState()
@@ -1283,7 +1288,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                 }
             }
             .setNegativeButton("Выйти, сохранив очередь") { _, _ ->
-                lifecycleScope.launch {
+                viewLifecycleOwner.lifecycleScope.launch {
                     if (dirty) persistCurrentEditForFlow()
                     onProceed()
                 }
@@ -1387,6 +1392,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
         }
 
         dialog.show()
+        bindContextKeyboard(dialog.window?.decorView)
     }
 
     private fun bindBulkPriceConversion(priceUe: EditText, priceRub: EditText, rate: Double) {
@@ -1527,9 +1533,10 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                     return@setOnClickListener
                 }
                 if (!isKnownCell(cell)) {
-                    dialogBinding.cellInput.error = cellValidationMessage()
+                    dialogBinding.cellInputLayout.error = cellValidationMessage()
                     return@setOnClickListener
                 }
+                dialogBinding.cellInputLayout.error = null
 
                 // Метраж пуст или 0 → трактуем как «всё ушло» из этой строки.
                 // Для существующей: тот же путь, что и кнопка «Удалить» — списать/переместить.
@@ -1537,9 +1544,10 @@ class ProductCardFragment : Fragment(), ScanConsumer {
                 val isEffectivelyZero = meters == null || meters <= 0.0001
                 if (isEffectivelyZero) {
                     if (existing == null) {
-                        dialogBinding.metersInput.error = "Введите метраж"
+                        dialogBinding.metersInputLayout.error = "Введите метраж"
                         return@setOnClickListener
                     }
+                    dialogBinding.metersInputLayout.error = null
                     if (existing.meters > 0.001) {
                         dialog.dismiss()
                         askMoveOrWriteoff(
@@ -1659,6 +1667,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             }
         }
         dialog.show()
+        bindContextKeyboard(dialog.window?.decorView)
     }
 
     /**
@@ -1793,6 +1802,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
             }
         }
         dialog.show()
+        bindContextKeyboard(dialog.window?.decorView)
     }
 
     private fun buildWarehouseChoices(selectedWarehouse: String? = null): List<String> {
@@ -1950,7 +1960,7 @@ class ProductCardFragment : Fragment(), ScanConsumer {
     }
 
     private fun searchAndShow(code: String) {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             searchAndShowNow(code)
         }
     }

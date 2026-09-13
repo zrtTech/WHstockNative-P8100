@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -19,26 +20,28 @@
         android:textStyle="bold"
         android:fontFamily="sans-serif-medium" />
 
-    <AutoCompleteTextView
-        android:id="@+id/warehouse_spinner"
-        style="@style/Widget.WHstock.DialogEditText"
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:completionThreshold="0"
-        android:cursorVisible="false"
-        android:clickable="true"
-        android:focusable="false"
-        android:hint="Выберите склад"
-        android:inputType="none"
-        android:paddingEnd="44dp"
-        android:singleLine="true"
-        android:textColor="@color/text_primary"
-        android:textColorHint="@color/text_hint"
-        android:textSize="16sp"
-        android:drawableEnd="@drawable/ic_chevron_down"
-        android:drawableTint="@color/text_secondary"
-        android:drawablePadding="10dp" />
+        app:hintEnabled="false">
+
+        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+            android:id="@+id/warehouse_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:completionThreshold="0"
+            android:cursorVisible="false"
+            android:clickable="true"
+            android:focusable="false"
+            android:hint="Выберите склад"
+            android:inputType="none"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_hint"
+            android:textSize="16sp" />
+    </com.google.android.material.textfield.TextInputLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -62,23 +65,29 @@
                 android:textStyle="bold"
                 android:fontFamily="sans-serif-medium" />
 
-            <AutoCompleteTextView
-                android:id="@+id/cell_input"
-                style="@style/Widget.WHstock.DialogEditText"
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/cell_input_layout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:completionThreshold="1"
-                android:fontFamily="monospace"
-                android:hint="Не указана"
-                android:imeOptions="actionNext"
-                android:inputType="textCapCharacters|textNoSuggestions"
-                android:selectAllOnFocus="true"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                app:hintEnabled="false">
+
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/cell_input"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:completionThreshold="1"
+                    android:fontFamily="monospace"
+                    android:hint="Не указана"
+                    android:imeOptions="actionNext"
+                    android:inputType="textCapCharacters|textNoSuggestions"
+                    android:selectAllOnFocus="true"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_hint"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+            </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -98,21 +107,27 @@
                 android:textStyle="bold"
                 android:fontFamily="sans-serif-medium" />
 
-            <EditText
-                android:id="@+id/meters_input"
-                style="@style/Widget.WHstock.DialogEditText"
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/meters_input_layout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="0.0"
-                android:imeOptions="actionDone"
-                android:inputType="numberDecimal"
-                android:selectAllOnFocus="true"
-                android:singleLine="true"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_hint"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                app:hintEnabled="false">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/meters_input"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="0.0"
+                    android:imeOptions="actionDone"
+                    android:inputType="numberDecimal"
+                    android:selectAllOnFocus="true"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_hint"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+            </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
